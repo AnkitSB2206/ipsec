@@ -1,0 +1,66 @@
+# IPsec VPN Analyzer
+
+**Status:** early development (week 1 of 12). Nothing here is production-ready yet.
+
+An open-source tool that checks the security of **IPsec VPNs**. Upload a capture, paste a config, or (later) test a gateway you own, and get a score, an explanation of what an eavesdropper can still learn, and a hardened config.
+
+> The SSL Labs for IPsec: upload, understand, fix.
+
+## The problem
+
+IPsec VPNs have many settings (encryption, key exchange, key lifetime and more). A badly configured one still works, so nobody notices it is weak. Checking one today takes an expert reading packets by hand.
+
+## What it will do
+
+- Read a packet capture (pcap) and extract what is visible: IKE version, IKE-level algorithms, DH group, ESP sizes and timing
+- Analyse a strongSwan config for the settings a capture cannot show (ESP cipher, PFS, lifetimes)
+- Use machine learning to infer what encryption hides (mode, cipher family, traffic type), with a confidence score
+- Score the result against published standards (NIST, IETF RFCs)
+- Produce an executive report, a technical report, a risk score and a threat matrix
+- Label every finding as **Verified**, **Config-stated**, **Inferred** or **Not determinable**, with the evidence behind it
+
+## Why trust the output
+
+Every finding links to its evidence (packet numbers or config lines). Facts read from packets are kept separate from AI predictions, and predictions carry a calibrated confidence. Accuracy is measured on held-out lab data, and the limits are reported, not hidden.
+
+## Project layout
+
+*Planned layout. Adjust it to match the repository as it grows.*
+
+```
+README.md
+docs/            plan, tasks, decisions, glossary
+testbed/         strongSwan configs, docker-compose, traffic and capture scripts
+analyzer/        parser, feature extraction, rules, ML
+app/             API and dashboard
+data/            captures and labels (large files are git-ignored)
+tests/
+```
+
+## Getting started
+
+*To be filled in after the first working lab. Do not add commands here until they have been run and checked.*
+
+- Requirements: Linux (developed in an Ubuntu VM), Docker, Git, Python
+- Setup: TODO
+- Run the testbed: TODO
+- Analyse a capture: TODO
+
+## Documentation
+
+- [Project plan](docs/PROJECT_PLAN.md): scope, features, architecture, phases, risks
+- [Tasks](docs/TASKS.md): the current weekly plan and backlog
+- [Decisions](docs/DECISIONS.md): what was decided, when, and why
+- [Glossary](docs/GLOSSARY.md): plain-language definitions
+
+## Responsible use
+
+This tool is for analysing VPNs you own or are authorised to test. It does not break or decrypt other people's traffic, and it must not be used to scan systems without permission. Uploaded captures can contain sensitive data and are deleted after a short time.
+
+## Licence
+
+To be decided (see open decisions in the project plan).
+
+## Origin
+
+The problem statement comes from the Smart India Hackathon problem statements. This project is being built as a personal, long-term product, not as a hackathon entry.

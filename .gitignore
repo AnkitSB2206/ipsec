@@ -1,0 +1,14 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Secrets (API keys etc.). Never commit these.
+.env
+
+# Large or sensitive captures (keep small samples by adding them explicitly)
+data/raw/
+*.pcap
+*.pcapng
