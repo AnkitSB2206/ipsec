@@ -24,14 +24,14 @@
 - [x] GitHub account, Git identity configured, SSH key added
 
 ### To do
-- [ ] **Environment check:**
-  - [ ] Verify the tools: `docker run --rm hello-world` works without `sudo`, plus `git`, `python3` and `tcpdump` versions
-  - [ ] VMware snapshots taken (clean install, tools installed)
-- [ ] **Git setup (finish):**
-  - [ ] New private repository created on GitHub and cloned into the VM
-  - [ ] `.gitignore` added (virtual environments, caches, large captures)
-  - [ ] Add `README.md` and the `docs/` folder (plan, tasks, decisions, glossary) and make the first commit
-  - [ ] Small smoke test (for example one passing `pytest`) pushed to confirm the whole chain works
+- [x] **Environment check:**
+  - [x] Verify the tools: `docker run --rm hello-world` works without `sudo`, plus `git`, `python3` and `tcpdump` versions
+  - [x] VMware snapshots taken (clean install, tools installed)
+- [x] **Git setup (finish):**
+  - [x] New private repository created on GitHub and cloned into the VM
+  - [x] `.gitignore` added (virtual environments, caches, large captures)
+  - [x] Add `README.md` and the `docs/` folder (plan, tasks, decisions, glossary) and make the first commit
+  - [x] Small smoke test (for example one passing `pytest`) pushed to confirm the whole chain works
 - [ ] Learn the basics, using the glossary as your notes:
   - [ ] Packets, IP addresses, TCP vs UDP, ports
   - [ ] Encryption basics: symmetric vs asymmetric, keys, hashing, why a key exchange exists
