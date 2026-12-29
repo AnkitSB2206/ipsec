@@ -1,0 +1,40 @@
+# Lab 1 testbed: two strongSwan gateways on a private Docker network.
+services:
+  gw-a:
+    build: .
+    container_name: gw-a
+    cap_add:
+      - NET_ADMIN
+    environment:
+      INNER_IP: 10.1.0.1
+      PEER_INNER: 10.2.0.1
+      PEER_OUTER: 172.30.0.20
+    volumes:
+      - ./gw-a/swanctl.conf:/etc/swanctl/swanctl.conf:ro
+      - ../data/raw:/captures
+    networks:
+      lab:
+        ipv4_address: 172.30.0.10
+
+  gw-b:
+    build: .
+    container_name: gw-b
+    cap_add:
+      - NET_ADMIN
+    environment:
+      INNER_IP: 10.2.0.1
+      PEER_INNER: 10.1.0.1
+      PEER_OUTER: 172.30.0.10
+    volumes:
+      - ./gw-b/swanctl.conf:/etc/swanctl/swanctl.conf:ro
+      - ../data/raw:/captures
+    networks:
+      lab:
+        ipv4_address: 172.30.0.20
+
+networks:
+  lab:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
