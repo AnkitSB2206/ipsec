@@ -48,7 +48,7 @@ DH_GROUPS = {
 }
 
 # "outer" is the gateway's address on the Docker network, "inner" the protected side.
-# The IPv4 addresses match docker-compose.yml. The IPv6 ones are not set up there yet.
+# These addresses must match docker-compose.yml.
 ADDRESSES = {
     4: {
         "gw-a": {"outer": "172.30.0.10", "inner": "10.1.0.1"},

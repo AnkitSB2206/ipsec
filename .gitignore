@@ -5,6 +5,9 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
+# Generated lab configs (recreate with testbed/generate_config.py)
+testbed/configs/
+
 # Secrets (API keys etc.). Never commit these.
 .env
 
