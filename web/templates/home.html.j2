@@ -1,0 +1,34 @@
+{% extends "layout.html.j2" %}
+{% block body %}
+<h1>IPsec VPN analyzer</h1>
+<p>Upload a recording of VPN traffic and get two reports: a short one for managers, and a technical one with all the evidence. No keys are needed.</p>
+<section>
+  <h2>Analyse your own capture</h2>
+  <form action="/analyse" method="post" enctype="multipart/form-data">
+    <label for="capture">Capture file (.pcap or .pcapng, up to 20 MB)</label>
+    <input id="capture" type="file" name="capture" accept=".pcap,.pcapng" required>
+    <label class="confirm"><input type="checkbox" name="allowed" value="yes" required>
+      <span>I am allowed to analyse this capture: it is from my own network, or I have permission from its owner.</span></label>
+    <button>Analyse</button>
+  </form>
+</section>
+<section>
+  <h2>No capture at hand?</h2>
+  {% if samples %}
+  <p>Try a sample from our lab. It takes one click.</p>
+  <div class="row">
+    {% for key, title in samples.items() %}
+    <form action="/sample/{{ key }}" method="post"><button class="second">{{ title }}</button></form>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p>The sample captures are not installed. The README explains how to add them.</p>
+  {% endif %}
+</section>
+<section class="notice">
+  <h2>Only use captures you are allowed to analyse</h2>
+  <p>A capture can contain other people's traffic. Recording or analysing it without permission may be against the law.</p>
+  <p>Your file is kept in memory only while it is analysed, and is then deleted. The reports are deleted after {{ minutes }} minutes. Anyone who has the address of a report can open it until then.</p>
+</section>
+<p class="soft">The result is an aid, not an audit.</p>
+{% endblock %}

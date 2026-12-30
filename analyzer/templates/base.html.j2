@@ -32,15 +32,32 @@
   dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 8px 0; }
   dt { color: var(--soft); } dd { margin: 0; }
   code { font: 13px/1.4 ui-monospace, "Liberation Mono", monospace; overflow-wrap: anywhere; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-bottom: 22px; padding-bottom: 10px;
+        border-bottom: 1px solid var(--line); }
+  nav a { color: #1f5673; } nav .last { margin-left: auto; }
+  nav a[aria-current] { color: var(--ink); font-weight: 600; text-decoration: none; }
+  .warning { background: #fff6e0; border: 1px solid #e3c475; border-radius: 8px; padding: 8px 14px;
+             margin: 0 0 18px; }
   footer { margin-top: 24px; font-size: 13px; color: var(--soft); }
   @media (max-width: 560px) { .summary { flex-direction: column; align-items: flex-start; } }
   @page { size: A4; margin: 12mm; }
-  @media print { body { padding: 0; font-size: 13px; max-width: none; }
+  @media print { nav { display: none; } body { padding: 0; font-size: 13px; max-width: none; }
                  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
                  .new-page { break-before: page; } }
 </style>
 </head>
 <body>
+{% if nav %}
+<nav>
+  {% for name, title in (("executive", "Executive report"), ("technical", "Technical report")) %}
+  <a href="{{ name }}"{% if nav == name %} aria-current="page"{% endif %}>{{ title }}</a>
+  {% endfor %}
+  <a href="/" class="last">New analysis</a>
+</nav>
+{% endif %}
+{% if notice %}
+<p class="warning">{{ notice }}</p>
+{% endif %}
 {% block body %}{% endblock %}
 </body>
 </html>

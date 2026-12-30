@@ -63,6 +63,17 @@ tests/
   `.venv/bin/python -m analyzer.report capture.pcap --output my-report`, and open the files in a
   browser. Samples are in [docs/samples/](docs/samples/).
 
+  **Web app:** the same reports in the browser, on your own computer. It needs bubblewrap
+  (`sudo apt install bubblewrap`) to parse uploads in a sandbox.
+
+  ```sh
+  .venv/bin/python -m web.app
+  ```
+
+  Then open <http://127.0.0.1:8000>. The two sample buttons need `data/samples/weak.pcap` and
+  `data/samples/strong.pcap`. These are not in the repo, because captures are never committed. Copy
+  in any two captures from the testbed. Security: [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+
   To compare the parser with labelled lab captures, run
   `.venv/bin/python -m analyzer.validate <dataset folder>`.
 

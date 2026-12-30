@@ -152,12 +152,18 @@ def top_issues(tunnel):
     return issues[:TOP_ISSUES], len(issues)
 
 
-def render(assessment, capture_name, created):
-    """Take the output of rules.assess(). Return {file name: HTML}."""
+def render(assessment, capture_name, created, nav=None, notice=None):
+    """Take the output of rules.assess(). Return {file name: HTML}.
+
+    The web app sets nav, the report being shown, to get links between the reports, and notice to
+    show a warning.
+    """
     values = {
         "tunnels": assessment["tunnels"],
         "capture": capture_name,
         "created": created,
+        "nav": nav,
+        "notice": notice,
         "texts": TEXTS,
         "top_issues": top_issues,
         "weights": rules.WEIGHTS,
