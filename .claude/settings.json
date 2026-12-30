@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git checkout *)",
+      "Bash(git branch *)",
+      "Bash(docker compose *)",
+      "Bash(docker exec gw-a *)",
+      "Bash(docker exec gw-b *)",
+      "Bash(docker exec -d gw-a *)",
+      "Bash(docker exec -d gw-b *)",
+      "Bash(pytest *)",
+      "Bash(.venv/bin/pytest *)",
+      "Bash(.venv/bin/python -m pytest *)",
+      "Bash(ruff *)",
+      "Bash(.venv/bin/ruff *)",
+      "Bash(.venv/bin/pip *)",
+      "Bash(.venv/bin/python -m pip *)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr new *)",
+      "Bash(rm -r*)",
+      "Bash(rm -fr*)",
+      "Bash(rm -f -r*)",
+      "Bash(git branch -d *)",
+      "Bash(git branch -D *)",
+      "Bash(git branch --delete *)",
+      "Bash(git branch * -d *)",
+      "Bash(git branch * -D *)",
+      "Bash(git branch * --delete *)",
+      "Bash(docker system prune *)"
+    ],
+    "deny": [
+      "Bash(gh pr merge *)",
+      "Bash(gh api *merge*)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Edit(**/.env)",
+      "Edit(**/.env.*)"
+    ]
+  }
+}
