@@ -1,7 +1,7 @@
 # PROJECT_PLAN: IPsec VPN Analyzer and Security Assessment Platform
 
 **Last updated:** 30 December 2026
-**Status:** Draft v0.7 (PFS inferred from the expected rekey size; see Changelog at the end)
+**Status:** Draft v0.8 (web app: FastAPI pages, uploads never stored; see Changelog at the end)
 **Owner:** (your name)
 **How to use this file:** This is the master reference. Check it before starting any task. If a decision changes, edit this file and update the date above. Sections 5, 6 and 7 are deliberately short and will move to their own files later (see section 12).
 
@@ -117,7 +117,7 @@ Upload a recording of a VPN's traffic (a **pcap** file), and the tool tells you 
 - [ ] Every rule has a unit test using a good and a bad example
 - [ ] Every finding shows its evidence
 - [ ] Public URL works for a person who is not you
-- [ ] Uploaded files are deleted automatically after a short time (proposed: 1 hour) **[Estimate]**
+- [x] Uploaded files are never stored. The reports are deleted after 15 minutes (D-035)
 - [ ] README explains how to run it locally in under 10 minutes
 - [ ] A backup demo video exists
 
@@ -285,7 +285,7 @@ flowchart TB
 | ML | scikit-learn first, XGBoost optional | Small data, runs on CPU. The 8 GB GPU is not needed for v1.0. |
 | Explainability | Feature importance first, SHAP later | Shows why a prediction was made |
 | Backend | FastAPI | Simple, fast, good docs |
-| Dashboard | Streamlit for the MVP **(open decision, see section 11)** | Fastest for a beginner |
+| Web pages | FastAPI with Jinja2 templates, no JavaScript (D-034) | Serves our HTML reports as they are, with full control over limits |
 | Reports | Jinja2 templates to HTML, PDF via a library **[Unverified: pick and test one]** | Templates keep wording consistent |
 | Storage | SQLite, then Postgres if needed | Zero setup at first |
 | Tests | pytest | Standard |
@@ -382,7 +382,7 @@ Several assumptions in this plan are unchecked. Test them in week 1 so a surpris
 | Scope creep from the long feature list | High | High | MVP gate, feature tiers, the cut order and the "never cut" rule in section 4. Stretch items only after v1.0. |
 | Less is visible in a capture than assumed | Medium | High | Evidence labels on every finding, "not determinable" instead of guessing, config analysis as a must-have, and the visibility check in weeks 1 to 3. |
 | Container and kernel problems for IPsec in the VM | Medium | High | Verify in week 1; fallback to two VMs. |
-| Privacy: uploaded captures may be sensitive | Medium | High | Short retention (about 1 hour), clear notice, sandboxed parsing, no sharing of uploads. |
+| Privacy: uploaded captures may be sensitive | Medium | High | Uploads are never stored, clear notice, sandboxed parsing, no sharing of uploads. |
 | Dataset leakage or poor splits | Medium | Medium | Evaluation plan fixed first, split by capture session, hold out whole configurations. |
 | Licensing of reused data or code | Low | Medium | Check licences and credit sources. |
 
@@ -414,7 +414,6 @@ All targets are **[Estimate]** and will be revised after the first real measurem
 
 | # | Question | Suggested default |
 |---|---|---|
-| 1 | Dashboard: Streamlit or a custom web front end? | Streamlit for MVP, revisit after week 5 |
 | 2 | Is there a fixed demo or deadline date I should plan around? | Assume 21 March 2027 (end of week 12) until told otherwise |
 | 3 | Real application traffic such as WhatsApp: approximate it or use a public dataset? | Use lab traffic types first; state the limit |
 | 4 | Project name and public URL | Pick before week 5 |
@@ -423,14 +422,13 @@ All targets are **[Estimate]** and will be revised after the first real measurem
 | 7 | IKEv1: include in v1.0? | Only after IKEv2 is solid (F17) |
 | 8 | Which extra to build in week 10: leakage simulator or post-quantum check? | Leakage simulator first |
 | 9 | Can a real network admin review the report wording? | Ask your college network admin if possible |
-| 10 | How long to keep uploaded files? | 1 hour, deleted automatically |
 | 11 | Where to host the MVP and what are the current free-tier limits? | Compare options in week 4 |
 | 12 | Hours per week available | Assumed 10 to 15 **[Estimate]** |
 | 13 | Live Lab: public or demo-only? | Demo-only at first |
 | 14 | LLM summaries in reports? | No, use templates. Optional local summaries via Ollama from structured findings only. |
 | 17 | Dataset publication | Publish with a README once cleaned, after checking licences |
 
-*Numbers 15 and 16 are decided and now in section 6. The other numbers are unchanged, so older references still work.*
+*Numbers 1, 10, 15 and 16 are decided (see section 6 and D-035). The other numbers are unchanged, so older references still work.*
 
 ---
 
@@ -491,6 +489,7 @@ A 6 to 7 minute story that anyone can follow. It uses built-in sample captures, 
 
 ## Changelog
 
+- **v0.8 (30 December 2026):** the web app uses FastAPI pages instead of Streamlit (D-034), and uploads are never stored (D-035).
 - **v0.7 (30 December 2026):** PFS is inferred by comparing rekey sizes with the size expected from the handshake, instead of with fixed ranges (D-033).
 - **v0.6 (30 December 2026):**
   - PFS is now described as sometimes inferable from child rekey sizes, within the ranges we measured, and not determinable outside them (D-027, D-029). The missing-PFS rule removed in v0.2 is back for those cases.

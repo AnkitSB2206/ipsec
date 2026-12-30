@@ -77,7 +77,7 @@
 
 ### Week 5 (25 to 31 Jan): MVP
 - [x] Reports (executive and technical): `analyzer/report.py`, samples in `docs/samples/`
-- [ ] Web upload and results page
+- [x] Web upload and results page, running locally: `web/app.py`. Threats and defences: `docs/THREAT_MODEL.md`
 - [ ] Public deployment with built-in sample captures
 
 ### Later
