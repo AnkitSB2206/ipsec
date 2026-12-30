@@ -23,9 +23,12 @@ RUN ./configure --prefix=/usr --sysconfdir=/etc --libexecdir=/usr/lib \
 FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      libgmp10 libssl3t64 iproute2 iputils-ping tcpdump \
+      libgmp10 libssl3t64 iproute2 iputils-ping tcpdump curl python3 \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /out/ /
+
+# A page for the HTTP test traffic (gw-b serves it, gw-a fetches it).
+RUN mkdir /srv/www && head -c 20000 /dev/zero | tr '\0' 'x' > /srv/www/index.html
 
 COPY strongswan.conf /etc/strongswan.conf
 COPY entrypoint.sh /entrypoint.sh

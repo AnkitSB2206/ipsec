@@ -25,6 +25,7 @@ CASES = {
     for ip in (4, 6)
 }
 CASES["cbc-pfs"] = gen.Settings("tunnel", "aes128-sha256-modp3072", "aes128-sha256", True, 4)
+CASES["long-mobike"] = replace(LAB1, ike_lifetime=14400, child_lifetime=3600, mobike=True)
 
 
 def config_lines(text):
@@ -100,7 +101,10 @@ def test_strongswan_rejects_broken_config(strongswan_results):
 @pytest.mark.parametrize("gateway", ["gw-a", "gw-b"])
 def test_lab1_preset_matches_the_existing_lab(gateway):
     existing = (TESTBED / gateway / "swanctl.conf").read_text()
-    assert config_lines(gen.render_config("lab1", LAB1, gateway)) == config_lines(existing)
+    generated = config_lines(gen.render_config("lab1", LAB1, gateway))
+    # The hand-written Lab 1 files leave these at strongSwan's defaults.
+    added = ("mobike =", "rekey_time =", "rand_time =")
+    assert [line for line in generated if not line.startswith(added)] == config_lines(existing)
 
 
 @pytest.mark.parametrize("name", CASES)
@@ -113,6 +117,9 @@ def test_config_and_labels_match_requested_settings(tmp_path, name):
     assert labels["mode"] == settings.mode
     assert labels["ip_version"] == settings.ip_version
     assert labels["pfs"] is settings.pfs
+    assert labels["ike_lifetime"] == settings.ike_lifetime
+    assert labels["child_lifetime"] == settings.child_lifetime
+    assert labels["mobike"] is settings.mobike
     assert labels["ike_proposal"] == settings.ike_proposal
     assert labels["esp_proposal"].startswith(settings.esp_proposal)
     assert (labels["esp"]["dh_group"] is not None) is settings.pfs
@@ -122,6 +129,14 @@ def test_config_and_labels_match_requested_settings(tmp_path, name):
         assert f"mode = {labels['mode']}" in lines
         assert f"proposals = {labels['ike_proposal']}" in lines
         assert f"esp_proposals = {labels['esp_proposal']}" in lines
+        assert f"mobike = {'yes' if labels['mobike'] else 'no'}" in lines
+        # Only gw-a starts rekeys. The IKE setting comes before the child setting.
+        rekey_times = [line for line in lines if line.startswith("rekey_time")]
+        if gateway == "gw-a":
+            expected = [labels["ike_lifetime"], labels["child_lifetime"]]
+            assert rekey_times == [f"rekey_time = {seconds}s" for seconds in expected]
+        else:
+            assert rekey_times == ["rekey_time = 0"] * 2
 
 
 def test_weak_labels_in_full():
@@ -130,6 +145,9 @@ def test_weak_labels_in_full():
         "mode": "tunnel",
         "ip_version": 4,
         "pfs": False,
+        "ike_lifetime": 60,
+        "child_lifetime": 20,
+        "mobike": False,
         "ike_version": 2,
         "auth": "psk",
         "ike_proposal": "aes128-sha1-modp1024",
@@ -173,6 +191,8 @@ def test_protected_addresses(mode, ip, expected):
     [
         {"mode": "sideways"},
         {"ip_version": 5},
+        {"child_lifetime": 0},
+        {"ike_lifetime": 5},
         {"pfs": False},  # lab1's ESP proposal has a DH group, which means PFS
         {"ike_proposal": "aes256-sha256"},  # no DH group
         {"ike_proposal": "aes256gcm16-modp2048"},  # GCM without a PRF
@@ -205,3 +225,8 @@ def test_list_shows_all_presets(capsys):
 def test_changed_preset_needs_its_own_name():
     with pytest.raises(SystemExit):
         gen.main(["--preset", "lab1", "--mode", "transport"])
+
+
+def test_preset_names_are_reserved():
+    with pytest.raises(SystemExit):
+        gen.main(["--preset", "lab1", "--mode", "transport", "--name", "weak"])
