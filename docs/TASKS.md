@@ -45,7 +45,7 @@
 - [ ] Write down, in your own words, what you can and cannot read in the capture
 - [ ] Work through the **Verify early** checklist (section 8 of the plan):
   - [x] IPsec works between two containers in the VM (fallback: two VMs)
-  - [ ] Scapy parses IKE_SA_INIT well enough (fallback: `tshark`/pyshark)
+  - [x] Scapy parses IKE_SA_INIT well enough (fallback: `tshark`/pyshark)
   - [ ] Which IKEv1 modes current strongSwan supports
   - [ ] A PDF library works here (fallback: browser print-to-PDF)
   - [x] How to export IKE and ESP keys from strongSwan for lab-only decryption
@@ -68,7 +68,7 @@
 - [x] Start using branches and pull requests (done early, in week 1; now required on `main`)
 - [ ] Try CodeRabbit (PR reviews are possible now that the repo is public)
 - [x] 10 or more labelled configurations captured (first batch of 16, made with `testbed/run_matrix.py`)
-- [ ] Start the parser: print the IKE-level fields of a capture
+- [x] Start the parser: print the IKE-level fields of a capture (`analyzer/parser.py`)
 
 ### Week 4 (18 to 24 Jan): parser and rules
 - [ ] Finish the IKEv2 and ESP parser (findings JSON)
