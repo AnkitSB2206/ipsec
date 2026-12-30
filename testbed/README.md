@@ -127,6 +127,27 @@ is over 5 minutes, it does not wait for a rekey at all.
 
 **New traffic types:** add a function to `TRAFFIC` in `capture.py`.
 
+## Make many captures unattended
+
+`run_matrix.py` runs `capture.py` for every combination in a matrix file:
+
+```sh
+python3 run_matrix.py matrices/first-batch.json
+```
+
+The matrix file lists the modes, proposals, DH groups, PFS settings, IP versions, traffic types and
+the number of `repeats`. The help text at the top of `run_matrix.py` explains the format. Allow
+about 35 seconds per capture.
+
+Everything goes into `../data/raw/<matrix file name>/` (git-ignored):
+
+- one folder per capture, as described above
+- `manifest.jsonl`: the index of the dataset, one line of JSON per capture with its folder and labels
+- `run.log`: what was captured, skipped (invalid combination) or failed
+
+One failed capture does not stop the run. To stop it yourself, press Ctrl+C. Run the same command
+again to continue: finished captures are kept, and missing or failed ones are made.
+
 ## What to expect in the capture
 
 1. `IKE_SA_INIT` request and response on UDP 500, in the clear (proposals, DH key exchange, nonces).
