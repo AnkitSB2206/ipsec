@@ -1,0 +1,64 @@
+{% extends "base.html.j2" %}
+{% from "macros.html.j2" import summary %}
+{% block title %}VPN technical report{% endblock %}
+{% block body %}
+<h1>VPN technical report</h1>
+<p class="soft">Capture: {{ capture }}. Report date: {{ created }}.</p>
+{% for tunnel in tunnels %}
+<section{% if not loop.first %} class="new-page"{% endif %}>
+<h2>Tunnel {{ tunnel.peers | join(" and ") }}</h2>
+{{ summary(tunnel) }}
+<h2>Findings ({{ tunnel.findings | length }})</h2>
+{% for finding in tunnel.findings %}
+<div class="item">
+  <header><span class="tag {{ finding.severity }}">{{ finding.severity }}</span><h3>{{ finding.title }}</h3></header>
+  <dl>
+    <dt>Rule</dt><dd><code>{{ finding.id }}</code>, {% if weights[finding.severity] %}minus {{ weights[finding.severity] }} points{% else %}no points lost{% endif %}</dd>
+    <dt>Evidence label</dt><dd>{{ finding.source }}</dd>
+    <dt>Confidence</dt><dd>{{ finding.confidence }}</dd>
+    <dt>Standard</dt><dd>{{ finding.standard_reference }}</dd>
+    <dt>Recommendation</dt><dd>{{ finding.recommendation }}</dd>
+  </dl>
+  <div class="scroll"><table>
+    <tr><th>Packet</th><th>Field</th><th>Raw value</th></tr>
+    {% for source in finding.evidence %}
+    <tr><td>{{ source.packet }}</td><td>{{ source.field }}</td><td><code>{{ source.raw }}</code></td></tr>
+    {% endfor %}
+  </table></div>
+</div>
+{% else %}
+<p>The checks that could run found nothing.</p>
+{% endfor %}
+<h2>Checks that could not run ({{ tunnel.not_checked | length }})</h2>
+{% if tunnel.not_checked %}
+<div class="scroll"><table>
+  <tr><th>Check</th><th>Evidence label</th><th>Why</th></tr>
+  {% for item in tunnel.not_checked %}
+  <tr><td>{{ texts[item.id].check }}<br><code>{{ item.id }}</code></td><td>not determinable</td><td>{{ item.reason }}</td></tr>
+  {% endfor %}
+</table></div>
+{% else %}
+<p>All checks could run.</p>
+{% endif %}
+</section>
+{% else %}
+<p>No IPsec traffic was found in this capture.</p>
+{% endfor %}
+<h2>What this capture cannot show</h2>
+<p>These settings are hidden in every capture without keys. They are not determinable, and the score does not cover them.</p>
+<div class="scroll"><table>
+  <tr><th>Setting</th><th>Why it is hidden</th></tr>
+  {% for name, reason in hidden.items() %}
+  <tr><td>{{ name }}</td><td>{{ reason }}</td></tr>
+  {% endfor %}
+</table></div>
+<h2>How to read this report</h2>
+<dl>
+  <dt>verified</dt><dd>Read directly from the packets.</dd>
+  <dt>inferred</dt><dd>A conclusion from indirect evidence, with a confidence below 1.</dd>
+  <dt>not determinable</dt><dd>The capture does not contain enough to say.</dd>
+  <dt>Packet</dt><dd>The packet number, as shown in Wireshark.</dd>
+  <dt>D-025 and similar</dt><dd>An entry in docs/DECISIONS.md of this project.</dd>
+</dl>
+<footer>The score starts at 100 and loses points for each finding: {% for name, points in weights.items() %}{{ name }} {{ points }}{% if not loop.last %}, {% endif %}{% endfor %}. This report is an aid, not an audit.</footer>
+{% endblock %}
