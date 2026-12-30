@@ -60,7 +60,7 @@
 ## Backlog (rough, in order)
 
 ### Week 2 (4 to 10 Jan): testbed v1
-- [ ] Config generator for strongSwan variants (mode, cipher, DH group, PFS)
+- [x] Config generator for strongSwan variants (mode, cipher, DH group, PFS): `testbed/generate_config.py`
 - [ ] Traffic scripts: ping and web first
 - [ ] One command that captures a labelled pcap for a chosen configuration
 
