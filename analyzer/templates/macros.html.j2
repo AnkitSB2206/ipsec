@@ -1,0 +1,20 @@
+{% macro summary(tunnel) %}
+<div class="summary">
+  {% if tunnel.score is none %}
+  <div class="score">No score</div>
+  {% else %}
+  <div class="score">{{ tunnel.score }} <small>out of 100</small></div>
+  {% endif %}
+  <div>
+    <p><strong>{{ tunnel.coverage.checked }} of {{ tunnel.coverage.total }} checks could run.</strong>
+    {% if tunnel.score is none %}
+    The start of the connection could not be read, so a score would be misleading.
+    {% elif tunnel.not_checked %}
+    The score says nothing about the {{ tunnel.not_checked | length }} that could not.
+    {% else %}
+    The score covers all of them.
+    {% endif %}</p>
+    <p class="soft">100 means that no check found a weakness. It is not a guarantee.</p>
+  </div>
+</div>
+{% endmacro %}

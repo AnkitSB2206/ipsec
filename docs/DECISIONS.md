@@ -43,6 +43,7 @@
 | D-030 | 30 Dec 2026 | **Score weights:** start at 100 and subtract once per finding: critical 40, high 25, medium 10, low 5, info 0. Never below 0. Rules, severities and reasoning: see [Score weights](#score-weights-for-d-030). | The weight depends only on the severity, and the severity follows the wording of the standard, so nobody has to argue about points rule by rule. | A separate weight for each rule (looks more precise than it is) | Decided |
 | D-031 | 30 Dec 2026 | **The score is always shown with its coverage:** how many of all rules could be checked (for example 13 of 15), and beside it the rules that could not, each with the reason. Coverage does not change the score. | A score of 100 with unchecked rules is weaker than a 100 where everything was checked. Example: two IPv6 lab captures without PFS score 100, because PFS cannot be determined there. | Subtract points for unchecked rules (punishes the capture, not the VPN), or treat unknown as good without saying so (misleading) | Decided |
 | D-032 | 30 Dec 2026 | **Four more rules:** DH groups 22, 23 and 24, and NULL encryption for IKE. The dataset also gets weak and long-lifetime captures. | RFC 8247 forbids or advises against all four, and before this they cost no points. The first batch scored only 90 or 100. | Leave them out, as they are rare in practice | Decided |
+| D-033 | 30 Dec 2026 | **PFS is inferred by calculating the expected rekey size from the DH group in IKE_SA_INIT, not from fixed size ranges.** If the sizes fit neither PFS on nor off, it is "not determinable". Supersedes D-029. | On 28 held-out captures the calculation got 24 right, 4 undecided and 0 wrong. The widened ranges got 12 right, 12 undecided and 4 wrong. See [Evidence for D-033](#evidence-for-d-033-two-ways-to-detect-pfs). | Fixed ranges, widened with the weak batch to 180 to 224 bytes (off) and 272 to 496 (on) | Decided |
 
 ### Evidence for D-026: PFS and rekey message sizes
 
@@ -63,6 +64,28 @@ Measured on 30 Dec 2026. Each row is a pair of captures that differ only in PFS.
 **Is PFS detectable from the sizes alone?** Yes, in all 18 captures of this lab. PFS off gave 192 to 224 bytes and PFS on gave 272 to 496, with no overlap. **These sizes are measured in our testbed only (strongSwan 5.9.14 on both ends), so a threshold taken from them may not hold for other implementations.** It is also not yet shown for several proposals at once, IPv6 or other DH groups. The gap is smallest for groups with short keys: `curve25519` should add only about 48 bytes (calculated, not measured).
 
 **Does the size also identify the DH group?** Only partly. It shows the size of the DH public key, which was enough to tell `modp2048` from `ecp256` here. Groups with equally long keys cannot be told apart, for example `modp768` and `ecp384` (96 bytes each), and encryption padding can hide small differences. Only two groups were tested, and the PFS group was always the same as the IKE group, which is readable in IKE_SA_INIT anyway.
+
+### Evidence for D-033: two ways to detect PFS
+
+Measured on 30 Dec 2026 with `analyzer/pfs.py`. Both methods were committed (`fed7542`) before the held-out captures were made, and were not changed until the comparison was done.
+
+- **Ranges:** the smallest and largest sizes of the first batch and the weak batch.
+- **DH group:** the expected size is the sum of the payloads in RFC 7296, plus the overhead of the IKE cipher and integrity algorithm. With PFS, 16 bytes and one public key of the IKE DH group come on top. The handshake shows all of these.
+
+| Held-out captures | Number | Ranges: right / undecided / wrong | DH group: right / undecided / wrong |
+|---|---|---|---|
+| IPv4 (`held-out-ipv4.json`) | 16 | 6 / 10 / 0 | 16 / 0 / 0 |
+| IPv6 (`held-out-ipv6.json`) | 8 | 4 / 0 / 4 | 8 / 0 / 0 |
+| PFS with another DH group than IKE (`held-out-mixed-groups.json`) | 4 | 2 / 2 / 0 | 0 / 4 / 0 |
+| **All** | **28** | **12 / 12 / 4** | **24 / 4 / 0** |
+
+The ranges failed on IPv6: with IKE `aes128-sha512`, a rekey without PFS has 272 to 288 bytes, which IPv4 only reaches with PFS. Ranges were better only where PFS used a different group than IKE.
+
+**Limits of the DH group method:**
+- strongSwan 5.9.14 on both ends only. It assumes one ESP proposal, a 32-byte nonce and one address range per side. Another VPN product may differ, and could then be undecided or wrong.
+- It assumes that the tunnel carries the same IP version that the gateways use between them.
+- It needs the handshake in the capture, and PFS with the same DH group as IKE.
+- The held-out captures come from the same lab, so they test new settings, not new software.
 
 ### Score weights for D-030
 
@@ -98,7 +121,7 @@ The 15 rules. Every reference was looked up in the text of the document on 30 De
 
 Choices worth remembering:
 - **One finding per weakness, not per place.** SHA-1 as both integrity and PRF is one finding, because it is normally one setting.
-- **An inferred finding (PFS) costs the full points.** The parser only answers inside the measured ranges, where its confidence is 0.95. Decide again when ML adds findings with lower confidence.
+- **An inferred finding (PFS) costs the full points.** The parser only answers where its confidence is 0.96 (D-033). Decide again when ML adds findings with lower confidence.
 - **No handshake, no score.** If the IKE algorithms cannot be read (no IKE_SA_INIT in the capture, or IKEv1), the score is empty. A 100 would then only mean that we saw nothing.
 - **The score covers only what is visible.** Its coverage and the rules that could not be checked are shown next to it (D-031). A score of 100 does not mean the ESP cipher or the authentication is good.
 - **SP 800-131A Rev. 2 (March 2019) is the version we cite.** Revision 3 was only a draft when we looked.

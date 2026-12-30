@@ -26,6 +26,7 @@ import struct
 import sys
 from dataclasses import dataclass, field
 
+from analyzer import pfs
 from analyzer.packets import UNREADABLE, CaptureFileError, read_frames, read_payloads
 
 SCHEMA_VERSION = "0.1"
@@ -68,13 +69,9 @@ NAMES = {"encryption": ENCRYPTION, "prf": PRF, "integrity": INTEGRITY, "dh_group
 
 KNOWN_VENDOR_IDS = {hashlib.md5(b"strongSwan", usedforsecurity=False).digest(): "strongSwan"}
 
-# Sizes in bytes of the child rekey messages, measured in our testbed: see D-026 in DECISIONS.md.
-# Any other size is not decided (D-029). For example, IPv6 without PFS and curve25519 with PFS both
-# give 256 and 240 bytes (D-027).
-PFS_OFF_SIZES = [(192, 224)]
-PFS_ON_SIZES = [(272, 304), (464, 496)]
-# 18 of 18 test captures were told apart correctly. That supports about (18 + 1) / (18 + 2).
-PFS_CONFIDENCE = 0.95
+# The PFS method answered 24 of 28 held-out captures, all 24 correctly (D-033 in DECISIONS.md).
+# That supports about (24 + 1) / (24 + 2). Measured with strongSwan only.
+PFS_CONFIDENCE = 0.96
 
 # A new SPI replaces the old one if the old one falls silent within this many seconds.
 REKEY_OVERLAP = 2.0
@@ -555,12 +552,11 @@ def rekey_fact(rekeys, tunnel, start):
     return fact(VERIFIED, value, proof, note)
 
 
-def all_within(sizes, ranges):
-    return all(any(low <= size <= high for low, high in ranges) for size in sizes)
+def pfs_fact(rekeys, handshakes, ipv6):
+    """Infer PFS from the size of the rekey messages: with PFS they also carry a DH key.
 
-
-def pfs_fact(rekeys):
-    """Infer PFS from the size of the rekey messages: with PFS they also carry a DH key."""
+    How large they should be follows from the algorithms in IKE_SA_INIT: see analyzer/pfs.py.
+    """
     if not rekeys:
         return unknown("No child rekey in the capture. Without one, PFS leaves no trace (D-025).")
     sizes, proof = [], []
@@ -568,23 +564,30 @@ def pfs_fact(rekeys):
         for message in rekey["exchange"] or ():
             if message.first_payload == PAYLOAD_SKF:
                 return unknown("The rekey messages are fragmented, so their size is not known.")
-            sizes.append(message.length)
             proof.append(
                 evidence(message.packet, "IKE header, length of CREATE_CHILD_SA", message.length)
             )
+        if rekey["exchange"]:
+            sizes.append(tuple(message.length for message in rekey["exchange"]))
     if not sizes:
         return unknown("The messages of the child rekey could not be identified.")
-    if all_within(sizes, PFS_OFF_SIZES):
-        value = False
-    elif all_within(sizes, PFS_ON_SIZES):
-        value = True
-    else:
+
+    names = ("ike_encryption", "ike_integrity", "ike_dh_group")
+    chosen = {tuple((h[name]["value"] or {}).get("id") for name in names) for h in handshakes}
+    if len(chosen) != 1 or None in (algorithms := chosen.pop())[::2]:
         return unknown(
-            "The rekey message sizes are not all inside the ranges we measured for PFS on, or all "
-            "inside those for PFS off (D-026, D-029).",
+            "The expected size of the rekey messages needs one readable IKE handshake.", proof
+        )
+    value = pfs.by_dh_group(sizes, *algorithms, ipv6)
+    if value is None:
+        return unknown(
+            "The rekey message sizes fit neither PFS with the DH group of the handshake nor no "
+            "PFS. PFS may use another DH group (D-033).",
             proof,
         )
-    note = "Based on message sizes measured with strongSwan only (D-026)."
+    for name in ("ike_encryption", "ike_dh_group"):
+        proof += handshakes[0][name]["evidence"]
+    note = "Based on the message sizes expected for strongSwan (D-033)."
     return fact(INFERRED, value, proof, note, PFS_CONFIDENCE)
 
 
@@ -620,7 +623,7 @@ def analyze_tunnel(tunnel, start):
     facts["nat_traversal"] = nat_fact(tunnel)
     facts["esp_streams"] = esp_fact(tunnel, start)
     facts["child_rekeys"] = rekey_fact(rekeys, tunnel, start)
-    facts["pfs"] = pfs_fact(rekeys)
+    facts["pfs"] = pfs_fact(rekeys, handshakes, ipv6=":" in tunnel.peers[0])
     facts |= hidden_facts(tunnel)
     return {"peers": list(tunnel.peers), "handshakes": handshakes, "facts": facts}
 

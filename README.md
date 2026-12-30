@@ -59,6 +59,10 @@ tests/
   `.venv/bin/python -m analyzer.rules capture.pcap`. The score covers only what is visible in the
   capture, so it comes with its coverage: how many rules could be checked, and which could not. The rules and weights are explained in [docs/DECISIONS.md](docs/DECISIONS.md) (D-030).
 
+  For two HTML reports, one for a manager and one with all the evidence, run
+  `.venv/bin/python -m analyzer.report capture.pcap --output my-report`, and open the files in a
+  browser. Samples are in [docs/samples/](docs/samples/).
+
   To compare the parser with labelled lab captures, run
   `.venv/bin/python -m analyzer.validate <dataset folder>`.
 

@@ -144,6 +144,7 @@ python3 run_matrix.py matrices/first-batch.json
 | `first-batch.json` | 16 captures with good algorithms, with and without PFS |
 | `weak-batch.json` | 24 captures that are weak on purpose: 3DES, SHA-1, MD5 and DH groups 1, 2 and 5 |
 | `long-lifetime.json` | 2 short captures of a tunnel that keeps its keys for 24 hours. They contain no rekey, so PFS and the key lifetime cannot be checked |
+| `held-out-*.json` | 28 captures to test PFS detection (D-033). Never use them to tune it |
 
 The matrix file lists the modes, proposals, DH groups, PFS settings, IP versions, traffic types and
 the number of `repeats`. The help text at the top of `run_matrix.py` explains the format. Allow

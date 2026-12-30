@@ -1,7 +1,7 @@
 # PROJECT_PLAN: IPsec VPN Analyzer and Security Assessment Platform
 
 **Last updated:** 30 December 2026
-**Status:** Draft v0.6 (Scapy kept, PFS wording softened, score weights set; see Changelog at the end)
+**Status:** Draft v0.7 (PFS inferred from the expected rekey size; see Changelog at the end)
 **Owner:** (your name)
 **How to use this file:** This is the master reference. Check it before starting any task. If a decision changes, edit this file and update the date above. Sections 5, 6 and 7 are deliberately short and will move to their own files later (see section 12).
 
@@ -158,9 +158,9 @@ In IKEv2, only the first exchange (**IKE_SA_INIT**) is readable. The exchange th
 | Rekey timing (a new SPI appears) | **Yes** | Parser: **Verified** estimate of lifetime |
 | Authentication method | **No** (inside encrypted IKE_AUTH) | **Config-stated** (F14), or lab-only decryption with keys |
 | ESP cipher, tunnel vs transport mode, child-SA lifetime | **No** | **Config-stated** (F14), **Inferred** by ML (F10), or lab-only decryption with keys |
-| PFS | **Sometimes, indirectly.** Without a rekey in the capture, PFS on and off look the same, because the first child keys always come from the initial handshake (IKE_AUTH). | **Inferred** from the sizes of child rekey messages, only within the ranges we measured. **Not determinable** outside them, or without a rekey (D-025 to D-029). Otherwise **Config-stated** (F14), or lab-only decryption with keys. |
+| PFS | **Sometimes, indirectly.** Without a rekey in the capture, PFS on and off look the same, because the first child keys always come from the initial handshake (IKE_AUTH). | **Inferred** by comparing the sizes of child rekey messages with the size expected from the IKE handshake. **Not determinable** if they do not fit, or without a rekey (D-025, D-033). Otherwise **Config-stated** (F14), or lab-only decryption with keys. |
 
-**PFS:** tested in the lab. It is sometimes inferable from child rekey sizes, but not always: IPv6 without PFS and `curve25519` with PFS give the same sizes (D-027). The ranges come from strongSwan only. **[Unverified]** How well the ESP cipher can be inferred from packet sizes and rekey patterns. Treat it as a research question to test in week 7. This makes the ML and config parts more valuable, but every claim must carry an evidence label.
+**PFS:** tested in the lab. It is sometimes inferable from child rekey sizes, but not always: for example not if PFS uses another DH group than IKE (D-033). Tested with strongSwan only. **[Unverified]** How well the ESP cipher can be inferred from packet sizes and rekey patterns. Treat it as a research question to test in week 7. This makes the ML and config parts more valuable, but every claim must carry an evidence label.
 
 ### Evidence labels
 - **Verified:** read directly from the packets. Not a guess.
@@ -491,6 +491,7 @@ A 6 to 7 minute story that anyone can follow. It uses built-in sample captures, 
 
 ## Changelog
 
+- **v0.7 (30 December 2026):** PFS is inferred by comparing rekey sizes with the size expected from the handshake, instead of with fixed ranges (D-033).
 - **v0.6 (30 December 2026):**
   - PFS is now described as sometimes inferable from child rekey sizes, within the ranges we measured, and not determinable outside them (D-027, D-029). The missing-PFS rule removed in v0.2 is back for those cases.
   - Scapy stays, behind one module (D-028). Score weights are set (D-030).

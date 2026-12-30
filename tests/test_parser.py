@@ -238,14 +238,11 @@ def test_esp_counts_sizes_and_timing(parse):
 @pytest.mark.parametrize(
     ("request_size", "response_size", "pfs", "confidence"),
     [
-        (208, 192, False, 0.95),
-        (480, 464, True, 0.95),
-        (288, 272, True, 0.95),  # ecp256
-        (600, 600, None, None),  # larger than anything we measured
-        (150, 150, None, None),  # smaller than anything we measured
-        (240, 240, None, None),  # between the two
-        (256, 240, None, None),  # measured for both curve25519 with PFS and IPv6 without it
-        (272, 256, None, None),  # measured for IPv6 without PFS
+        (208, 192, False, 0.96),
+        (480, 464, True, 0.96),
+        (288, 272, None, None),  # PFS with ecp256, but the handshake uses modp2048
+        (600, 600, None, None),
+        (150, 150, None, None),
         (480, 200, None, None),  # the two messages contradict each other
     ],
 )
@@ -259,6 +256,13 @@ def test_pfs_from_rekey_sizes(parse, request_size, response_size, pfs, confidenc
     assert facts["pfs"]["value"] is pfs
     assert facts["pfs"]["confidence"] == confidence
     assert facts["pfs"]["label"] == ("not-determinable" if pfs is None else "inferred")
+
+
+def test_pfs_needs_the_handshake(parse):
+    packets = data(1, 20, 1000, 2000) + data(20.1, 25, 1001, 2001) + rekey(20, 208, 192)
+    pfs = facts_of(parse(packets))["pfs"]
+    assert pfs["label"] == "not-determinable"
+    assert "handshake" in pfs["note"]
 
 
 def test_no_rekey_means_pfs_is_not_determinable(parse):

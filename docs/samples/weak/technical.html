@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VPN technical report: weak lab tunnel (sample)</title>
+<style>
+  :root { --ink: #1c2430; --soft: #586273; --line: #d5dae1; --panel: #f4f6f8; }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; padding: 28px 24px; max-width: 860px; background: #fff; color: var(--ink);
+         font: 15px/1.5 system-ui, "Segoe UI", "Liberation Sans", sans-serif; }
+  h1 { font-size: 25px; margin: 0; }
+  h2 { font-size: 18px; margin: 26px 0 8px; }
+  h3 { font-size: 16px; margin: 0; }
+  p { margin: 4px 0; }
+  .soft { color: var(--soft); }
+  .summary { display: flex; gap: 24px; align-items: center; margin: 18px 0; padding: 14px 20px;
+             background: var(--panel); border-radius: 8px; }
+  .score { font-size: 46px; font-weight: 700; line-height: 1; white-space: nowrap; }
+  .score small { font-size: 17px; font-weight: 400; color: var(--soft); }
+  .item { border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; margin: 10px 0;
+          break-inside: avoid; }
+  .item header { display: flex; gap: 10px; align-items: baseline; margin-bottom: 4px; }
+  .tag { font-size: 12px; font-weight: 600; padding: 1px 9px; border-radius: 10px; color: #fff;
+         background: #586273; white-space: nowrap; }
+  .critical { background: #8f1d1d; } .high { background: #b3400e; } .medium { background: #8a6100; }
+  .low { background: #33658a; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 5px 10px 5px 0;
+           border-bottom: 1px solid var(--line); }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 8px 0; }
+  dt { color: var(--soft); } dd { margin: 0; }
+  code { font: 13px/1.4 ui-monospace, "Liberation Mono", monospace; overflow-wrap: anywhere; }
+  footer { margin-top: 24px; font-size: 13px; color: var(--soft); }
+  @media (max-width: 560px) { .summary { flex-direction: column; align-items: flex-start; } }
+  @page { size: A4; margin: 12mm; }
+  @media print { body { padding: 0; font-size: 13px; max-width: none; }
+                 * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+                 .new-page { break-before: page; } }
+</style>
+</head>
+<body>
+<h1>VPN technical report</h1>
+<p class="soft">Capture: weak lab tunnel (sample). Report date: 2026-12-30.</p>
+<section>
+<h2>Tunnel 172.30.0.10 and 172.30.0.20</h2>
+<div class="summary">
+  <div class="score">0 <small>out of 100</small></div>
+  <div>
+    <p><strong>15 of 15 checks could run.</strong>
+    The score covers all of them.
+</p>
+    <p class="soft">100 means that no check found a weakness. It is not a guarantee.</p>
+  </div>
+</div>
+
+<h2>Findings (4)</h2>
+<div class="item">
+  <header><span class="tag critical">critical</span><h3>The key exchange uses DH group 1 (768 bits), which can be broken within hours</h3></header>
+  <dl>
+    <dt>Rule</dt><dd><code>ike-dh-group-1</code>, minus 40 points</dd>
+    <dt>Evidence label</dt><dd>verified</dd>
+    <dt>Confidence</dt><dd>1.0</dd>
+    <dt>Standard</dt><dd>RFC 8247, section 2.4; NIST SP 800-77r1, section 7.2.4.2</dd>
+    <dt>Recommendation</dt><dd>Use DH group 19 (ecp256) or 14 (modp2048), or a stronger one, on both gateways.</dd>
+  </dl>
+  <div class="scroll"><table>
+    <tr><th>Packet</th><th>Field</th><th>Raw value</th></tr>
+    <tr><td>2</td><td>IKE_SA_INIT SA proposal 1, dh_group transform</td><td><code>0000000804000001</code></td></tr>
+  </table></div>
+</div>
+<div class="item">
+  <header><span class="tag high">high</span><h3>IKE is encrypted with 3DES, which NIST no longer allows</h3></header>
+  <dl>
+    <dt>Rule</dt><dd><code>ike-3des</code>, minus 25 points</dd>
+    <dt>Evidence label</dt><dd>verified</dd>
+    <dt>Confidence</dt><dd>1.0</dd>
+    <dt>Standard</dt><dd>NIST SP 800-131A Rev. 2, section 2, table 1</dd>
+    <dt>Recommendation</dt><dd>Use AES-256 for IKE, for example aes256gcm16 or aes256 with sha256.</dd>
+  </dl>
+  <div class="scroll"><table>
+    <tr><th>Packet</th><th>Field</th><th>Raw value</th></tr>
+    <tr><td>2</td><td>IKE_SA_INIT SA proposal 1, encryption transform</td><td><code>0300000801000003</code></td></tr>
+  </table></div>
+</div>
+<div class="item">
+  <header><span class="tag high">high</span><h3>IKE uses MD5, which must not be used any more</h3></header>
+  <dl>
+    <dt>Rule</dt><dd><code>ike-md5</code>, minus 25 points</dd>
+    <dt>Evidence label</dt><dd>verified</dd>
+    <dt>Confidence</dt><dd>1.0</dd>
+    <dt>Standard</dt><dd>RFC 8247, sections 2.2 and 2.3; NIST SP 800-77r1, section 7.2.3</dd>
+    <dt>Recommendation</dt><dd>Use SHA-256 or stronger for both IKE integrity and PRF.</dd>
+  </dl>
+  <div class="scroll"><table>
+    <tr><th>Packet</th><th>Field</th><th>Raw value</th></tr>
+    <tr><td>2</td><td>IKE_SA_INIT SA proposal 1, integrity transform</td><td><code>0300000803000001</code></td></tr>
+    <tr><td>2</td><td>IKE_SA_INIT SA proposal 1, prf transform</td><td><code>0300000802000001</code></td></tr>
+  </table></div>
+</div>
+<div class="item">
+  <header><span class="tag medium">medium</span><h3>New tunnel keys seem to be made without a fresh key exchange (no PFS)</h3></header>
+  <dl>
+    <dt>Rule</dt><dd><code>pfs-missing</code>, minus 10 points</dd>
+    <dt>Evidence label</dt><dd>inferred</dd>
+    <dt>Confidence</dt><dd>0.96</dd>
+    <dt>Standard</dt><dd>NIST SP 800-77r1, section 7.2.6</dd>
+    <dt>Recommendation</dt><dd>Add a DH group to the ESP proposal on both gateways, for example aes256gcm16-ecp256.</dd>
+  </dl>
+  <div class="scroll"><table>
+    <tr><th>Packet</th><th>Field</th><th>Raw value</th></tr>
+    <tr><td>85</td><td>IKE header, length of CREATE_CHILD_SA</td><td><code>196</code></td></tr>
+    <tr><td>86</td><td>IKE header, length of CREATE_CHILD_SA</td><td><code>180</code></td></tr>
+    <tr><td>2</td><td>IKE_SA_INIT SA proposal 1, encryption transform</td><td><code>0300000801000003</code></td></tr>
+    <tr><td>2</td><td>IKE_SA_INIT SA proposal 1, dh_group transform</td><td><code>0000000804000001</code></td></tr>
+  </table></div>
+</div>
+<h2>Checks that could not run (0)</h2>
+<p>All checks could run.</p>
+</section>
+<h2>What this capture cannot show</h2>
+<p>These settings are hidden in every capture without keys. They are not determinable, and the score does not cover them.</p>
+<div class="scroll"><table>
+  <tr><th>Setting</th><th>Why it is hidden</th></tr>
+  <tr><td>Encryption of the data itself (ESP cipher)</td><td>The ESP cipher is agreed inside encrypted messages.</td></tr>
+  <tr><td>Integrity protection of the data itself (ESP integrity)</td><td>The ESP integrity algorithm is agreed inside encrypted messages.</td></tr>
+  <tr><td>Tunnel or transport mode</td><td>Tunnel or transport mode is agreed inside encrypted messages.</td></tr>
+  <tr><td>Identities of the two sides</td><td>The identities of both sides are sent inside encrypted messages.</td></tr>
+  <tr><td>Authentication method</td><td>The authentication method is sent inside encrypted messages.</td></tr>
+</table></div>
+<h2>How to read this report</h2>
+<dl>
+  <dt>verified</dt><dd>Read directly from the packets.</dd>
+  <dt>inferred</dt><dd>A conclusion from indirect evidence, with a confidence below 1.</dd>
+  <dt>not determinable</dt><dd>The capture does not contain enough to say.</dd>
+  <dt>Packet</dt><dd>The packet number, as shown in Wireshark.</dd>
+  <dt>D-025 and similar</dt><dd>An entry in docs/DECISIONS.md of this project.</dd>
+</dl>
+<footer>The score starts at 100 and loses points for each finding: critical 40, high 25, medium 10, low 5, info 0. This report is an aid, not an audit.</footer>
+</body>
+</html>

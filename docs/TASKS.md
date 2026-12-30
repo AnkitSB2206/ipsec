@@ -76,11 +76,13 @@
 - [ ] Write `DATA_AND_ML_PLAN.md` before any training
 
 ### Week 5 (25 to 31 Jan): MVP
-- [ ] Reports (executive and technical)
+- [x] Reports (executive and technical): `analyzer/report.py`, samples in `docs/samples/`
 - [ ] Web upload and results page
 - [ ] Public deployment with built-in sample captures
 
 ### Later
+- [ ] One capture of more than 8 hours, for example overnight, to test the `esp-long-key-use` rule on real traffic. `capture.py` first needs an option to set the duration.
+
 See section 8 of the plan for weeks 6 to 12.
 
 ---

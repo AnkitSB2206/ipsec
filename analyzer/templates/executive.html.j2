@@ -1,0 +1,35 @@
+{% extends "base.html.j2" %}
+{% from "macros.html.j2" import summary %}
+{% block title %}VPN security summary{% endblock %}
+{% block body %}
+{% for tunnel in tunnels %}
+<section{% if not loop.first %} class="new-page"{% endif %}>
+<h1>VPN security summary</h1>
+<p class="soft">Connection between {{ tunnel.peers | join(" and ") }}. Recording: {{ capture }}. Report date: {{ created }}.</p>
+{{ summary(tunnel) }}
+{% set issues, total = top_issues(tunnel) %}
+{% if issues %}
+<h2>{% if total == 1 %}The issue{% elif total <= issues | length %}The {{ total }} issues{% else %}The top {{ issues | length }} of {{ total }} issues{% endif %} and what to do</h2>
+{% for finding in issues %}
+<div class="item">
+  <header><span class="tag {{ finding.severity }}">{{ finding.severity }}</span><h3>{{ texts[finding.id].issue }}</h3></header>
+  <p><strong>Why it matters:</strong> {{ texts[finding.id].risk }}</p>
+  <p><strong>What to do:</strong> {{ texts[finding.id].action }}</p>
+  {% if finding.source == "inferred" %}
+  <p class="soft">This is a conclusion from indirect signs, about {{ (finding.confidence * 100) | round | int }}% certain. Check the settings before acting on it.</p>
+  {% endif %}
+</div>
+{% endfor %}
+{% else %}
+<h2>Issues</h2>
+<p>The checks that could run found no weakness that needs action.</p>
+{% endif %}
+<h2>What this capture cannot show</h2>
+<p>The report is based on a recording of network traffic, without any keys. Most of a VPN connection is encrypted, so the recording hides <strong>how the data itself is encrypted</strong> (the ESP cipher), <strong>which mode</strong> the VPN uses, and <strong>who the two sides say they are</strong>. Ask the network team to check these in the VPN settings.</p>
+<footer>The technical report has the evidence for every issue. This report is an aid, not an audit.</footer>
+</section>
+{% else %}
+<h1>VPN security summary</h1>
+<p>No VPN (IPsec) traffic was found in {{ capture }}.</p>
+{% endfor %}
+{% endblock %}
