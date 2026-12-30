@@ -67,7 +67,7 @@
 ### Week 3 (11 to 17 Jan): first dataset runs and parser start
 - [x] Start using branches and pull requests (done early, in week 1; now required on `main`)
 - [ ] Try CodeRabbit (PR reviews are possible now that the repo is public)
-- [ ] 10 or more labelled configurations captured
+- [x] 10 or more labelled configurations captured (first batch of 16, made with `testbed/run_matrix.py`)
 - [ ] Start the parser: print the IKE-level fields of a capture
 
 ### Week 4 (18 to 24 Jan): parser and rules

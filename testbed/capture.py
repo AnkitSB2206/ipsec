@@ -37,6 +37,7 @@ GATEWAYS = ("gw-a", "gw-b")
 CAPTURE_FILTER = "udp port 500 or udp port 4500 or esp"
 PLAIN_SECONDS = 10  # how long traffic runs when we do not wait for a rekey
 AFTER_REKEY_SECONDS = 6  # traffic after the rekey, so packets with the new keys are captured
+COMMAND_TIMEOUT = 900  # give up on a stuck command (the first image build takes minutes)
 LONGEST_WAIT = 300  # do not wait for a rekey if the child lifetime is longer than this
 
 
@@ -49,7 +50,12 @@ class CaptureError(Exception):
 
 def run(*command, env=None):
     """Run a command and return its output. Raise CaptureError if it fails."""
-    result = subprocess.run(command, capture_output=True, text=True, env=env, check=False)
+    try:
+        result = subprocess.run(
+            command, capture_output=True, text=True, env=env, check=False, timeout=COMMAND_TIMEOUT
+        )
+    except subprocess.TimeoutExpired as error:
+        raise CaptureError(f"command got stuck: {' '.join(command)}") from error
     if result.returncode:
         output = (result.stdout + result.stderr).strip()
         raise CaptureError(f"command failed: {' '.join(command)}\n{output}")
@@ -210,15 +216,15 @@ def record(settings, traffic):
     return rekeys
 
 
-def capture(config, traffic):
-    """Make one labelled capture. Return the folder it is in."""
+def capture(config, traffic, raw_dir=None):
+    """Make one labelled capture. Return the folder it is in, inside raw_dir (data/raw/)."""
     settings = load_settings(config)
     check_lab_is_free()
     # Write the config again, so that it always matches the labels.
     config_dir = gen.write_config(config, settings)
 
     started = datetime.now(UTC)
-    folder = RAW_DIR / f"{config}-{traffic}-{started:%Y%m%dT%H%M%SZ}"
+    folder = (raw_dir or RAW_DIR) / f"{config}-{traffic}-{started:%Y%m%dT%H%M%SZ}"
     (folder / "keys").mkdir(parents=True)
 
     env = os.environ | {

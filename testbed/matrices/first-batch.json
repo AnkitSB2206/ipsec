@@ -1,0 +1,12 @@
+{
+  "modes": ["tunnel", "transport"],
+  "proposals": [
+    {"ike": "aes128-sha256", "esp": "aes128-sha256"},
+    {"ike": "aes256-sha256", "esp": "aes256gcm16"}
+  ],
+  "dh_groups": ["modp2048", "ecp256"],
+  "pfs": [true, false],
+  "ip_versions": [4],
+  "traffic": ["icmp"],
+  "repeats": 1
+}
