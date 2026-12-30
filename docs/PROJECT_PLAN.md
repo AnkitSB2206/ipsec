@@ -1,7 +1,7 @@
 # PROJECT_PLAN: IPsec VPN Analyzer and Security Assessment Platform
 
-**Last updated:** 27 December 2026
-**Status:** Draft v0.4 (schedule re-baselined to start 28 December 2026; see Changelog at the end)
+**Last updated:** 30 December 2026
+**Status:** Draft v0.5 (code licence, public repo and AI coding tool decided; see Changelog at the end)
 **Owner:** (your name)
 **How to use this file:** This is the master reference. Check it before starting any task. If a decision changes, edit this file and update the date above. Sections 5, 6 and 7 are deliberately short and will move to their own files later (see section 12).
 
@@ -290,7 +290,14 @@ flowchart TB
 | Tests | pytest | Standard |
 | Code quality | ruff (lint and format) | Fast, one tool |
 | Version control and CI | Git, GitHub, GitHub Actions | Free for typical use **[verify current limits]** |
+| Repository | Public on GitHub since 30 December 2026 (D-021) | The project is meant to be open source |
+| Code licence | MIT (D-023). The dataset licence is still open, see section 11. | Short, widely understood and permissive |
+| AI coding tool | Claude Code with a Claude Pro subscription (D-024) | One tool with project rules (`CLAUDE.md`) and permissions |
 | Hosting | Free tier for the MVP app. A small VPS only when you build the Live Lab or probe. | Spend nothing until needed |
+
+**Free tools only, with one exception:** the project uses free tools (D-010), except for the Claude Pro subscription, which is paid (D-024).
+
+*D-numbers refer to entries in [DECISIONS.md](DECISIONS.md).*
 
 **Standards the rules map to:** NIST SP 800-77 Rev. 1 (IPsec guide), NIST SP 800-131A (approved algorithms), RFC 8247 (IKEv2 algorithm guidance), RFC 7296 (IKEv2), RFC 4303 (ESP), RFC 9370 (multiple key exchanges in IKEv2). Each rule cites its source.
 
@@ -409,7 +416,7 @@ All targets are **[Estimate]** and will be revised after the first real measurem
 | 2 | Is there a fixed demo or deadline date I should plan around? | Assume 21 March 2027 (end of week 12) until told otherwise |
 | 3 | Real application traffic such as WhatsApp: approximate it or use a public dataset? | Use lab traffic types first; state the limit |
 | 4 | Project name and public URL | Pick before week 5 |
-| 5 | Licence for code and dataset | A permissive open-source licence for code; check dataset licence rules |
+| 5 | Licence for the dataset | Check dataset licence rules before publishing |
 | 6 | PDF generation library | Test one in week 5 |
 | 7 | IKEv1: include in v1.0? | Only after IKEv2 is solid (F17) |
 | 8 | Which extra to build in week 10: leakage simulator or post-quantum check? | Leakage simulator first |
@@ -419,9 +426,9 @@ All targets are **[Estimate]** and will be revised after the first real measurem
 | 12 | Hours per week available | Assumed 10 to 15 **[Estimate]** |
 | 13 | Live Lab: public or demo-only? | Demo-only at first |
 | 14 | LLM summaries in reports? | No, use templates. Optional local summaries via Ollama from structured findings only. |
-| 15 | AI coding tool setup | Default: OpenCode with free models, final model chosen by a short bake-off at the start of week 2 (see `DECISIONS.md`) |
-| 16 | When to make the repo public | Once the MVP works |
 | 17 | Dataset publication | Publish with a README once cleaned, after checking licences |
+
+*Numbers 15 and 16 are decided and now in section 6. The other numbers are unchanged, so older references still work.*
 
 ---
 
@@ -429,11 +436,11 @@ All targets are **[Estimate]** and will be revised after the first real measurem
 
 - You are a beginner and will learn the basics in week 1 while setting up.
 - You have an Ubuntu VM with Docker, Git and Python, or will have one by the end of week 1.
-- Only free tools are used until week 10; a VPS is optional.
+- Only free tools are used until week 10, except the Claude Pro subscription (D-024); a VPS is optional.
 - The laptop GPU is not needed for v1.0, since the datasets and models are small.
 - Work is steady at roughly 10 to 15 hours per week **[Estimate]**.
 - The timeline is 12 weeks: 10 build weeks plus 2 buffer weeks.
-- A chat assistant (and optionally a local coding assistant) helps with code; you run, test and understand everything.
+- A chat assistant and Claude Code help with code; you run, test and understand everything.
 - The problem statement's deliverables (prototype, AI engine, dashboard, report, demo video, documentation, dataset) all stay required.
 - Pricing, free-tier limits and library behaviour change often and must be checked at the time you use them.
 
@@ -482,6 +489,10 @@ A 6 to 7 minute story that anyone can follow. It uses built-in sample captures, 
 
 ## Changelog
 
+- **v0.5 (30 December 2026):**
+  - Moved three decided questions from section 11 to section 6: MIT code licence (D-023), public repo (D-021), and Claude Code with a Pro subscription (D-024). The dataset licence stays open.
+  - Noted the Claude Pro subscription as the one exception to "free tools only" (D-010).
+  - Scope, phases and dates are unchanged.
 - **v0.4 (27 December 2026):**
   - Re-baselined the schedule again to start Monday 28 December 2026, because the 21 December week was ending. All week dates moved by one week: MVP now 31 Jan 2027, v1.0 7 Mar 2027, buffer to 21 Mar 2027. Scope, order of work and week numbers are unchanged.
   - Updated the assumed demo date (open decision 2) to 21 March 2027.
