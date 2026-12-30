@@ -48,7 +48,7 @@ tests/
 
   ```sh
   python3 -m venv .venv
-  .venv/bin/pip install -r requirements.txt
+  .venv/bin/pip install --require-hashes -r requirements.txt
   .venv/bin/python -m analyzer.parser capture.pcap
   ```
 
@@ -70,12 +70,33 @@ tests/
   .venv/bin/python -m web.app
   ```
 
-  Then open <http://127.0.0.1:8000>. The two sample buttons need `data/samples/weak.pcap` and
-  `data/samples/strong.pcap`. These are not in the repo, because captures are never committed. Copy
-  in any two captures from the testbed. Security: [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+  Then open <http://127.0.0.1:8000>. The two sample buttons use lab captures in `data/samples/`, the
+  only captures in this repo (D-037). Security: [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+
+  On a server, the app needs a proxy in front of it that provides HTTPS, and three options:
+  `--allowed-host` (its public name), `--trusted-proxy` (the address of the proxy) and, if the proxy
+  is on another machine, `--host`. `python -m web.app --help` explains them.
 
   To compare the parser with labelled lab captures, run
   `.venv/bin/python -m analyzer.validate <dataset folder>`.
+
+## Updating the libraries
+
+`requirements.in` and `requirements-dev.in` list the libraries we use directly. The matching `.txt`
+files are made from them. They fix the exact version and checksum of every library, for Python 3.14.
+Every Monday, GitHub checks them for known security holes (`.github/workflows/audit.yml`).
+
+To move to newer versions, run this and then all tests:
+
+```sh
+python3 -m venv .venv-tools
+.venv-tools/bin/pip install pip-tools
+for name in requirements requirements-dev; do
+  .venv-tools/bin/pip-compile --upgrade --generate-hashes --strip-extras --no-annotate \
+    --no-emit-index-url --output-file $name.txt $name.in
+done
+.venv/bin/pip install --require-hashes -r requirements-dev.txt
+```
 
 ## Documentation
 

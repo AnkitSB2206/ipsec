@@ -8,6 +8,8 @@
 ## Git
 - Work only on a feature branch. Never commit or push to `main`.
 - Never commit `.pcap` files, key files, `.env`, or anything under `data/raw/`.
+  - The only exception: `data/samples/weak.pcap` and `data/samples/strong.pcap` (D-037). Do not
+    replace them or add others without asking me.
 
 ## Safety
 - This repo is public. Never print secrets.

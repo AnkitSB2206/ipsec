@@ -4,13 +4,15 @@
 Run it from the repo root, then open http://127.0.0.1:8000 in a browser:
     .venv/bin/python -m web.app
 
-Only this computer can reach it. Before it goes online, see "Before the public launch" in
-docs/THREAT_MODEL.md.
+Without options, only this computer can reach it. The options are for a server, behind a proxy that
+provides HTTPS. Before it goes online, see "Before the public launch" in docs/THREAT_MODEL.md.
 """
 
 import argparse
 import asyncio
 import logging
+import os
+import sys
 import time
 from contextlib import asynccontextmanager, suppress
 from datetime import date
@@ -25,7 +27,7 @@ from starlette.formparsers import MultiPartParser
 
 from analyzer import report
 from web import sandbox
-from web.limits import RateLimit, ReportStore
+from web.limits import RateLimit, ReportStore, UploadSlots
 
 MEGABYTE = 1024 * 1024
 MAX_UPLOAD = 20 * MEGABYTE
@@ -34,12 +36,16 @@ MAX_DISCARD = 200 * MEGABYTE  # see refuse()
 UPLOAD_SECONDS = 60
 REPORT_MINUTES = 15
 ANALYSES_AT_ONCE = 2
+UPLOADS_AT_ONCE, UPLOADS_PER_CLIENT = 8, 2
+
+LOCAL_HOSTS = ("127.0.0.1", "localhost")
+CONTACT = "https://github.com/AnkitSB2206/ipsec/issues"
 
 EXTENSIONS = (".pcap", ".pcapng")
 # The first four bytes of pcap (both byte orders, micro- and nanoseconds) and pcapng files.
 MAGIC = {bytes.fromhex(m) for m in ("d4c3b2a1", "a1b2c3d4", "4d3cb2a1", "a1b23c4d", "0a0d0d0a")}
 
-# Not in the repo, because *.pcap files are never committed. See README.md.
+# The only two captures in the repo (D-037).
 SAMPLES_DIR = Path(__file__).resolve().parent.parent / "data" / "samples"
 SAMPLES = {"weak": "A weak VPN", "strong": "A strong VPN"}
 
@@ -102,7 +108,9 @@ async def read_upload(request):
     return display_name(name), data
 
 
-def create_app(samples_dir=SAMPLES_DIR):
+def create_app(samples_dir=SAMPLES_DIR, allowed_hosts=LOCAL_HOSTS):
+    """allowed_hosts: the names under which visitors may reach the app."""
+
     @asynccontextmanager
     async def lifespan(app):
         await sandbox.check()
@@ -114,6 +122,7 @@ def create_app(samples_dir=SAMPLES_DIR):
     analyses = RateLimit(requests=10, seconds=60)
     reports = ReportStore(seconds=REPORT_MINUTES * 60, max_reports=100)
     slots = asyncio.Semaphore(ANALYSES_AT_ONCE)
+    uploads = UploadSlots(UPLOADS_AT_ONCE, UPLOADS_PER_CLIENT)
     app.state.analyses, app.state.reports = analyses, reports
 
     async def refuse(request, status, message):
@@ -137,7 +146,10 @@ def create_app(samples_dir=SAMPLES_DIR):
         """Check every request before anything else looks at it."""
         client = request.client.host if request.client else "unknown"
         length = request.headers.get("content-length", "0")
-        if not any_request.allow(client):
+        # Another name means a wrong address, or a website that points its own name at this app.
+        if request.headers.get("host", "").rsplit(":", 1)[0].lower() not in allowed_hosts:
+            response = await refuse(request, 400, "This address is not known here.")
+        elif not any_request.allow(client):
             response = await refuse(request, 429, "Too many requests. Wait a minute.")
         elif request.method != "POST":
             response = await call_next(request)
@@ -149,9 +161,16 @@ def create_app(samples_dir=SAMPLES_DIR):
             response = await refuse(request, 411, "The size of the upload is missing.")
         elif int(length) > MAX_BODY:
             response = await refuse(request, 413, "This file is too large. The limit is 20 MB.")
+        elif not uploads.take(client):
+            response = await refuse(request, 503, "The server is busy. Try again in a minute.")
         else:
-            response = await call_next(request)
+            try:
+                response = await call_next(request)
+            finally:
+                uploads.give_back(client)
         response.headers.update(SECURITY_HEADERS)
+        if request.url.scheme == "https":
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
         return response
 
     @app.exception_handler(Refused)
@@ -206,6 +225,10 @@ def create_app(samples_dir=SAMPLES_DIR):
         }
         return page("home.html.j2", samples=samples, minutes=REPORT_MINUTES)
 
+    @app.get("/privacy")
+    async def privacy():
+        return page("privacy.html.j2", minutes=REPORT_MINUTES, contact=CONTACT)
+
     @app.post("/analyse")
     async def analyse(request: Request):
         name, data = await read_upload(request)
@@ -228,21 +251,46 @@ def create_app(samples_dir=SAMPLES_DIR):
     return app
 
 
-def main():
-    arguments = argparse.ArgumentParser(description="Run the web app on this computer only.")
+def main(argv=None):
+    arguments = argparse.ArgumentParser(description="Run the web app.")
     arguments.add_argument("--port", type=int, default=8000)
-    args = arguments.parse_args()
+    arguments.add_argument(
+        "--host", default="127.0.0.1", help="address to listen on (default: this computer only)"
+    )
+    arguments.add_argument(
+        "--allowed-host",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="public name of the app, for example vpn.example.org (can be repeated)",
+    )
+    arguments.add_argument(
+        "--trusted-proxy",
+        action="append",
+        default=[],
+        metavar="ADDRESS",
+        help="address or network of the proxy that tells us the visitor's address",
+    )
+    args = arguments.parse_args(argv)
+    if os.geteuid() == 0:
+        sys.exit("Do not run the app as root. Use a normal user without special rights.")
+    if "*" in args.trusted_proxy:
+        # uvicorn would then believe any address that a visitor makes up.
+        arguments.error("--trusted-proxy needs a real address, not *")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s")
-    print(f"Open http://127.0.0.1:{args.port} in a browser. Press Ctrl+C to stop.")
+    print(f"Open http://{args.host}:{args.port} in a browser. Press Ctrl+C to stop.")
     uvicorn.run(
-        create_app(),
-        host="127.0.0.1",
+        create_app(allowed_hosts=(*LOCAL_HOSTS, *(name.lower() for name in args.allowed_host))),
+        host=args.host,
         port=args.port,
         limit_concurrency=32,  # connections at the same time
         timeout_keep_alive=5,
         access_log=False,  # it would contain the addresses of the reports
         server_header=False,
-        proxy_headers=False,  # otherwise a client could fake its address
+        # Believe X-Forwarded-For only from our own proxy. Others could fake their address.
+        proxy_headers=bool(args.trusted_proxy),
+        forwarded_allow_ips=args.trusted_proxy or None,
+        workers=1,  # rate limits and reports live in the memory of one process
         log_level="warning",
     )
 

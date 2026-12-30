@@ -1,0 +1,5 @@
+# The app plus the tools for development and tests.
+-r requirements.in
+httpx
+pytest
+ruff

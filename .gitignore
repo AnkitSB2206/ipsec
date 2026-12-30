@@ -1,5 +1,6 @@
 # Python
 .venv/
+.venv-tools/
 __pycache__/
 *.pyc
 .pytest_cache/
@@ -15,3 +16,6 @@ testbed/configs/
 data/raw/
 *.pcap
 *.pcapng
+# The only two exceptions: the samples of the web app (D-037)
+!data/samples/weak.pcap
+!data/samples/strong.pcap
