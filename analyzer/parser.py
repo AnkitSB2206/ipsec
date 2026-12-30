@@ -21,26 +21,12 @@ import argparse
 import hashlib
 import itertools
 import json
-import logging
 import statistics
 import struct
 import sys
 from dataclasses import dataclass, field
 
-logging.getLogger("scapy").setLevel(logging.ERROR)  # it warns about unusual packets on stderr
-
-from scapy.contrib.ikev2 import (
-    IKEv2,
-    IKEv2_Notify,
-    IKEv2_Proposal,
-    IKEv2_SA,
-    IKEv2_VendorID,
-)
-from scapy.error import Scapy_Exception
-from scapy.layers.inet import IP, UDP
-from scapy.layers.inet6 import IPv6
-from scapy.layers.ipsec import ESP
-from scapy.utils import PcapReader
+from analyzer.packets import UNREADABLE, CaptureFileError, read_frames, read_payloads
 
 SCHEMA_VERSION = "0.1"
 
@@ -50,7 +36,7 @@ NOT_DETERMINABLE = "not-determinable"
 
 # IKE exchange types and payload types (RFC 7296)
 IKE_SA_INIT, IKE_AUTH, CREATE_CHILD_SA = 34, 35, 36
-PAYLOAD_SA, PAYLOAD_NOTIFY, PAYLOAD_SK, PAYLOAD_SKF = 33, 41, 46, 53
+PAYLOAD_SA, PAYLOAD_NOTIFY, PAYLOAD_VENDOR_ID, PAYLOAD_SK, PAYLOAD_SKF = 33, 41, 43, 46, 53
 NAT_DETECTION = {16388: "NAT_DETECTION_SOURCE_IP", 16389: "NAT_DETECTION_DESTINATION_IP"}
 LAST_ERROR_NOTIFY = 16383  # notify types up to this number are errors
 
@@ -83,22 +69,15 @@ NAMES = {"encryption": ENCRYPTION, "prf": PRF, "integrity": INTEGRITY, "dh_group
 KNOWN_VENDOR_IDS = {hashlib.md5(b"strongSwan", usedforsecurity=False).digest(): "strongSwan"}
 
 # Sizes in bytes of the child rekey messages, measured in our testbed: see D-026 in DECISIONS.md.
-PFS_OFF_MAX = 224  # the largest message seen with PFS off
-PFS_ON_MIN = 272  # the smallest message seen with PFS on
-PFS_MEASURED = [(192, 224), (272, 304), (464, 496)]
-# Sizes in between are not decided. IPv6 without PFS and curve25519 with PFS both give 256 and 240
-# bytes, so size alone cannot tell them apart: see D-027.
+# Any other size is not decided (D-029). For example, IPv6 without PFS and curve25519 with PFS both
+# give 256 and 240 bytes (D-027).
+PFS_OFF_SIZES = [(192, 224)]
+PFS_ON_SIZES = [(272, 304), (464, 496)]
 # 18 of 18 test captures were told apart correctly. That supports about (18 + 1) / (18 + 2).
 PFS_CONFIDENCE = 0.95
-# For sizes we never measured. This number is a judgement, not a measurement.
-PFS_CONFIDENCE_UNMEASURED = 0.7
 
 # A new SPI replaces the old one if the old one falls silent within this many seconds.
 REKEY_OVERLAP = 2.0
-
-
-class CaptureFileError(Exception):
-    """The file is not a readable capture."""
 
 
 # --- What we keep of each packet ---
@@ -191,73 +170,50 @@ def read_esp(data, packet, time, size, in_udp):
     return EspPacket(packet, time, f"0x{spi:08x}", sequence, size, in_udp)
 
 
-def find_addresses(layer):
-    """Return the IP layer that carries this layer."""
-    while layer is not None and not isinstance(layer, (IP, IPv6)):
-        layer = layer.underlayer
-    return layer
-
-
-def read_packet(packet, number):
-    """Return (source, destination, IkeMessage or EspPacket), or None if it is neither.
+def read_packet(frame, number):
+    """Return an IkeMessage or EspPacket, or None if it is neither.
 
     Raise ValueError if it looks like IPsec but cannot be read.
     """
-    time = float(packet.time)
-    if UDP in packet:
-        udp = packet[UDP]
-        if not {udp.sport, udp.dport} & {500, 4500}:
-            return None
-        ip = find_addresses(udp)
-        data = udp.payload.original
-        size = udp.len - 8
-        port = 4500 if 4500 in (udp.sport, udp.dport) else 500
+    data = frame.data
+    if frame.ports is None:
+        found = read_esp(data, number, frame.time, frame.size, in_udp=False)
+    else:
+        port = 4500 if 4500 in frame.ports else 500
         if port == 4500:
             if len(data) <= 1:  # a NAT keepalive
                 return None
             if data[:4] != b"\0\0\0\0":  # RFC 3948: four zero bytes mean IKE, else it is ESP
-                found = read_esp(data, number, time, size, in_udp=True)
+                found = read_esp(data, number, frame.time, frame.size, in_udp=True)
                 if not found:
                     raise ValueError("incomplete ESP packet")
-                return ip.src, ip.dst, found
+                return found
             data = data[4:]
-        found = read_ike(data, number, time, ip.src, ip.dst, port)
-    elif ESP in packet:
-        ip = find_addresses(packet[ESP])
-        data = packet[ESP].original
-        # The real size, also if the capture cut the packet short.
-        header = ip.ihl * 4 if isinstance(ip, IP) else 40
-        size = ip.len - header if isinstance(ip, IP) else ip.plen
-        found = read_esp(data, number, time, size, in_udp=False)
-    else:
-        return None
+        found = read_ike(data, number, frame.time, frame.src, frame.dst, port)
     if not found:
         raise ValueError("not a complete IKE or ESP packet")
-    return ip.src, ip.dst, found
+    return found
 
 
 def read_capture(path):
     """Sort all IKE and ESP packets by tunnel. Return (tunnels, packet count, unreadable ones)."""
     tunnels, unreadable, number = {}, [], 0
-    try:
-        with PcapReader(str(path)) as packets:
-            for number, packet in enumerate(packets, 1):
-                try:
-                    result = read_packet(packet, number)
-                except (ValueError, TypeError, AttributeError, struct.error):
-                    unreadable.append(number)
-                    continue
-                if result is None:
-                    continue
-                src, dst, found = result
-                peers = tuple(sorted((src, dst)))
-                tunnel = tunnels.setdefault(peers, Tunnel(peers))
-                if isinstance(found, IkeMessage):
-                    tunnel.ike.append(found)
-                else:
-                    tunnel.esp.setdefault((src, dst), []).append(found)
-    except (Scapy_Exception, OSError, EOFError, struct.error) as error:
-        raise CaptureFileError(f"cannot read {path} as a capture: {error}") from error
+    for number, frame in enumerate(read_frames(path, {500, 4500}), 1):
+        if frame is None:
+            continue
+        try:
+            found = read_packet(frame, number) if frame is not UNREADABLE else UNREADABLE
+        except ValueError:
+            found = UNREADABLE
+        if found is UNREADABLE:
+            unreadable.append(number)
+        elif found is not None:
+            peers = tuple(sorted((frame.src, frame.dst)))
+            tunnel = tunnels.setdefault(peers, Tunnel(peers))
+            if isinstance(found, IkeMessage):
+                tunnel.ike.append(found)
+            else:
+                tunnel.esp.setdefault((frame.src, frame.dst), []).append(found)
     return list(tunnels.values()), number, unreadable
 
 
@@ -265,58 +221,25 @@ def read_capture(path):
 
 
 def payloads(message, kind):
-    """All payloads of one kind in an unencrypted IKEv2 message."""
-    layer = IKEv2(message.data)
-    found = []
-    while layer:
-        if isinstance(layer, kind):
-            found.append(layer)
-        layer = layer.payload
-    return found
-
-
-def payload_types(message):
-    """The type numbers of all payloads in an unencrypted IKEv2 message."""
-    types = [message.first_payload]
-    layer = IKEv2(message.data).payload
-    while layer and getattr(layer, "next_payload", 0):
-        types.append(layer.next_payload)
-        layer = layer.payload
-    return types
-
-
-def raw_bytes(layer):
-    """The bytes of one payload, without the payloads that follow it."""
-    return layer.original[: layer.length].hex()
+    """All payloads of one type in an unencrypted IKEv2 message."""
+    return [payload for payload in read_payloads(message.data) if payload.type == kind]
 
 
 def read_transforms(message):
     """Return a list of proposals, each a list of (kind, value, evidence)."""
     proposals = []
-    for sa in payloads(message, IKEv2_SA):
-        for proposal in sa.prop:
-            while isinstance(proposal, IKEv2_Proposal):
-                transforms = []
-                layer = proposal.trans
-                layer = layer[0] if isinstance(layer, list) and layer else layer
-                while layer and hasattr(layer, "transform_type"):
-                    kind = TRANSFORM_TYPES.get(
-                        layer.transform_type, f"transform_type_{layer.transform_type}"
-                    )
-                    number = layer.transform_id
-                    value = {
-                        "id": number,
-                        "name": NAMES.get(kind, {}).get(number, f"unknown ({number})"),
-                    }
-                    if kind == "encryption":
-                        value["key_bits"] = getattr(layer, "key_length", None) or None
-                    name = f"IKE_SA_INIT SA proposal {proposal.proposal}, {kind} transform"
-                    transforms.append(
-                        (kind, value, evidence(message.packet, name, raw_bytes(layer)))
-                    )
-                    layer = layer.payload
-                proposals.append((proposal.proposal, transforms))
-                proposal = proposal.payload
+    for sa in payloads(message, PAYLOAD_SA):
+        for proposal, transforms in sa.proposals:
+            result = []
+            for item in transforms:
+                kind = TRANSFORM_TYPES.get(item.type, f"transform_type_{item.type}")
+                name = NAMES.get(kind, {}).get(item.id, f"unknown ({item.id})")
+                value = {"id": item.id, "name": name}
+                if kind == "encryption":
+                    value["key_bits"] = item.key_bits
+                name = f"IKE_SA_INIT SA proposal {proposal}, {kind} transform"
+                result.append((kind, value, evidence(message.packet, name, item.raw)))
+            proposals.append((proposal, result))
     return proposals
 
 
@@ -337,16 +260,14 @@ def offered_fact(request):
 def selected_facts(responses):
     """The algorithms the responder chose, one fact for each kind."""
     kinds = ("encryption", "integrity", "prf", "dh_group")
-    chosen = next((r for r in responses if payloads(r, IKEv2_SA)), None)
+    chosen = next((r for r in responses if payloads(r, PAYLOAD_SA)), None)
     if chosen is None:
         note = "The capture has no IKE_SA_INIT response that selects a proposal."
         proof = []
         for response in responses:
-            for notify in payloads(response, IKEv2_Notify):
-                if notify.type <= LAST_ERROR_NOTIFY:
-                    proof.append(
-                        evidence(response.packet, "IKE_SA_INIT error notify", raw_bytes(notify))
-                    )
+            for notify in payloads(response, PAYLOAD_NOTIFY):
+                if (notify.notify_type or 0) in range(1, LAST_ERROR_NOTIFY + 1):
+                    proof.append(evidence(response.packet, "IKE_SA_INIT error notify", notify.raw))
         if proof:
             note += " The responder answered with an error."
         return {f"ike_{kind}": unknown(note, proof) for kind in kinds}
@@ -375,8 +296,8 @@ def selected_facts(responses):
 def vendor_fact(messages):
     value, proof = [], []
     for message in messages:
-        for vendor in payloads(message, IKEv2_VendorID):
-            data = bytes(vendor.vendorID)
+        for vendor in payloads(message, PAYLOAD_VENDOR_ID):
+            data = vendor.vendor_id or b""
             text = data.decode("ascii", "replace")
             known = KNOWN_VENDOR_IDS.get(data) or (
                 text if text.isascii() and text.isprintable() and text else None
@@ -385,7 +306,10 @@ def vendor_fact(messages):
             proof.append(evidence(message.packet, "IKE_SA_INIT vendor ID", data.hex()))
     if value:
         return fact(VERIFIED, value, proof, "A hint only: anyone can send any vendor ID.")
-    proof = [evidence(m.packet, "IKE_SA_INIT payload types", payload_types(m)) for m in messages]
+    proof = [
+        evidence(m.packet, "IKE_SA_INIT payload types", [p.type for p in read_payloads(m.data)])
+        for m in messages
+    ]
     return fact(VERIFIED, [], proof, "No vendor ID (payload type 43) was sent.")
 
 
@@ -455,11 +379,11 @@ def nat_fact(tunnel):
     supported = set()
     for message in tunnel.ike:
         if message.version >> 4 == 2 and message.exchange == IKE_SA_INIT:
-            for notify in payloads(message, IKEv2_Notify):
-                if notify.type in NAT_DETECTION:
+            for notify in payloads(message, PAYLOAD_NOTIFY):
+                if notify.notify_type in NAT_DETECTION:
                     supported.add(message.is_response)
-                    name = f"IKE_SA_INIT notify {NAT_DETECTION[notify.type]}"
-                    proof.append(evidence(message.packet, name, raw_bytes(notify)))
+                    name = f"IKE_SA_INIT notify {NAT_DETECTION[notify.notify_type]}"
+                    proof.append(evidence(message.packet, name, notify.raw))
     moved = next((m for m in tunnel.ike if m.port == 4500), None)
     if moved:
         proof.append(evidence(moved.packet, "UDP port", 4500))
@@ -631,6 +555,10 @@ def rekey_fact(rekeys, tunnel, start):
     return fact(VERIFIED, value, proof, note)
 
 
+def all_within(sizes, ranges):
+    return all(any(low <= size <= high for low, high in ranges) for size in sizes)
+
+
 def pfs_fact(rekeys):
     """Infer PFS from the size of the rekey messages: with PFS they also carry a DH key."""
     if not rekeys:
@@ -646,23 +574,18 @@ def pfs_fact(rekeys):
             )
     if not sizes:
         return unknown("The messages of the child rekey could not be identified.")
-    if max(sizes) <= PFS_OFF_MAX:
+    if all_within(sizes, PFS_OFF_SIZES):
         value = False
-    elif min(sizes) >= PFS_ON_MIN:
+    elif all_within(sizes, PFS_ON_SIZES):
         value = True
     else:
         return unknown(
-            f"The rekey message sizes do not point clearly one way: up to {PFS_OFF_MAX} bytes "
-            f"suggests off, {PFS_ON_MIN} or more suggests on (D-026, D-027).",
+            "The rekey message sizes are not all inside the ranges we measured for PFS on, or all "
+            "inside those for PFS off (D-026, D-029).",
             proof,
         )
-    measured = all(any(low <= size <= high for low, high in PFS_MEASURED) for size in sizes)
     note = "Based on message sizes measured with strongSwan only (D-026)."
-    if not measured:
-        note += " These sizes are outside the measured ranges, so the confidence is an estimate."
-    return fact(
-        INFERRED, value, proof, note, PFS_CONFIDENCE if measured else PFS_CONFIDENCE_UNMEASURED
-    )
+    return fact(INFERRED, value, proof, note, PFS_CONFIDENCE)
 
 
 # --- What stays hidden ---

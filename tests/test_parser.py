@@ -241,8 +241,8 @@ def test_esp_counts_sizes_and_timing(parse):
         (208, 192, False, 0.95),
         (480, 464, True, 0.95),
         (288, 272, True, 0.95),  # ecp256
-        (600, 600, True, 0.7),  # larger than anything we measured
-        (150, 150, False, 0.7),  # smaller than anything we measured
+        (600, 600, None, None),  # larger than anything we measured
+        (150, 150, None, None),  # smaller than anything we measured
         (240, 240, None, None),  # between the two
         (256, 240, None, None),  # measured for both curve25519 with PFS and IPv6 without it
         (272, 256, None, None),  # measured for IPv6 without PFS
