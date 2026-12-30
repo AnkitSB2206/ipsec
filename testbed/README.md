@@ -97,6 +97,10 @@ docker compose up -d --force-recreate
 2. `IKE_AUTH` request and response on UDP 4500, encrypted (identities, PSK proof, traffic selectors).
 3. ESP packets (IP protocol 50): only the SPI and sequence number are readable. The inner 10.x packets are encrypted.
 
+You may also see an extra encrypted `INFORMATIONAL` pair (`inf2` in tcpdump) after IKE_AUTH. It
+comes from MOBIKE, which tells the peer about a gateway's other addresses. Each gateway now has
+both an IPv4 and an IPv6 address, so captures made before IPv6 was added do not show it.
+
 With the `ipsec-lab` profile, IKE_AUTH shows its decrypted payloads (IDs `gw-a`/`gw-b`, AUTH,
 traffic selectors) and each ESP packet shows the inner ICMP packet between 10.1.0.1 and 10.2.0.1.
 
