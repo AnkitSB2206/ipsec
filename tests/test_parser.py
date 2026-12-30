@@ -402,3 +402,12 @@ def test_validator_finds_a_wrong_label(tmp_path, parse):
     _, correct, disagreements = validate.validate(tmp_path / "dataset")
     assert correct["pfs"] == 0
     assert disagreements == ["one: pfs is True, parser says False"]
+
+
+def test_validator_expects_no_pfs_answer_without_a_rekey(tmp_path, parse):
+    labels = {"pfs": True, "child_rekeys": 0, "child_lifetime": 86400, "ike_version": 2}
+    labels["ike"] = {"encryption": "aes256", "integrity": "sha256", "prf": "prfsha256"}
+    labels["ike"]["dh_group"] = 14
+    expected = validate.expected_values(labels)
+    parsed = validate.parsed_values(parse(handshake() + data(1, 5, 1000, 2000)))
+    assert all(validate.agrees(name, value, parsed[name]) for name, value in expected.items())

@@ -1,0 +1,10 @@
+{
+  "modes": ["tunnel"],
+  "proposals": [{"ike": "aes256-sha256", "esp": "aes256gcm16"}],
+  "dh_groups": ["modp2048"],
+  "pfs": [true, false],
+  "ip_versions": [4],
+  "traffic": ["icmp"],
+  "repeats": 1,
+  "child_lifetimes": [86400]
+}

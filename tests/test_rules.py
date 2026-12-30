@@ -66,6 +66,10 @@ EXAMPLES = {
     "ike-dh-group-1": ({"ike_dh_group": {"id": 14}}, {"ike_dh_group": {"id": 1}}),
     "ike-dh-group-2": ({"ike_dh_group": {"id": 19}}, {"ike_dh_group": {"id": 2}}),
     "ike-dh-group-5": ({"ike_dh_group": {"id": 15}}, {"ike_dh_group": {"id": 5}}),
+    "ike-dh-group-22": ({"ike_dh_group": {"id": 14}}, {"ike_dh_group": {"id": 22}}),
+    "ike-dh-group-23": ({"ike_dh_group": {"id": 20}}, {"ike_dh_group": {"id": 23}}),
+    "ike-dh-group-24": ({"ike_dh_group": {"id": 31}}, {"ike_dh_group": {"id": 24}}),
+    "ike-null": (encryption(12, "AES-CBC", 256), encryption(11, "NULL")),
     "ike-des": (encryption(12, "AES-CBC", 256), encryption(2, "DES")),
     "ike-3des": (encryption(20, "AES-GCM-16", 256), encryption(3, "3DES")),
     "ike-md5": ({"ike_integrity": {"id": 12}}, {"ike_integrity": {"id": 1}}),
@@ -85,6 +89,7 @@ def test_rule_passes(rule_id):
     result = rules.assess_tunnel(make_tunnel(**EXAMPLES[rule_id][0]))
     assert result["findings"] == []
     assert result["not_checked"] == []
+    assert result["coverage"] == {"checked": 15, "total": 15}
     assert result["score"] == 100
 
 
@@ -145,6 +150,7 @@ def test_undeterminable_pfs_is_not_a_finding():
     result = rules.assess_tunnel(make_tunnel(pfs=None))
     assert result["findings"] == []
     assert result["not_checked"] == [{"id": "pfs-missing", "reason": "no rekey"}]
+    assert result["coverage"] == {"checked": 14, "total": 15}
     assert result["score"] == 100
 
 
@@ -154,7 +160,9 @@ def test_unreadable_handshake_gives_no_score():
     result = rules.assess_tunnel(tunnel)
     assert [finding["id"] for finding in result["findings"]] == ["ike-v1"]
     assert result["score"] is None
-    assert len(result["not_checked"]) == 8
+    # Only the rules for the IKE version, PFS and key use do not need the handshake.
+    assert len(result["not_checked"]) == 12
+    assert result["coverage"] == {"checked": 3, "total": 15}
 
 
 def test_weakness_in_a_later_handshake_is_found():

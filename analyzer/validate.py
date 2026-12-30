@@ -50,8 +50,9 @@ def expected_values(labels):
         "ike_dh_group": ike["dh_group"],
         "offer equals selection": True,  # our gateways offer exactly one proposal
         "child rekey count": labels["child_rekeys"],
-        "child rekey time": labels["child_lifetime"],
-        "pfs": labels["pfs"],
+        "child rekey time": labels["child_lifetime"] if labels["child_rekeys"] else None,
+        # Without a rekey, PFS leaves no trace, so the right answer is "not determinable" (D-025).
+        "pfs": labels["pfs"] if labels["child_rekeys"] else None,
         **dict.fromkeys(parser.HIDDEN, parser.NOT_DETERMINABLE),
     }
 
@@ -94,7 +95,7 @@ def parsed_values(result):
 
 
 def agrees(name, expected, parsed):
-    if name == "child rekey time":
+    if name == "child rekey time" and expected is not None:
         return parsed is not None and abs(parsed - expected) <= REKEY_TIME_TOLERANCE
     return parsed == expected
 

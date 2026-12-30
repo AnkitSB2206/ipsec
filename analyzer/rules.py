@@ -6,8 +6,9 @@ Example (run from the repo root):
 
 For each tunnel the output has:
     score        100 minus the weight of every finding, or null if the IKE algorithms are unreadable
-    findings     the weaknesses found (fields as in section 5 of PROJECT_PLAN.md)
+    coverage     how many of all rules could be checked. Read the score together with this.
     not_checked  the rules the capture does not contain enough for, with the reason
+    findings     the weaknesses found (fields as in section 5 of PROJECT_PLAN.md)
 
 The score covers only what is visible in the capture. The severities, the weights and the reasoning
 are in DECISIONS.md, under "Score weights for D-030". Keep the two in step.
@@ -21,12 +22,12 @@ from dataclasses import dataclass
 
 from analyzer import parser
 
-SCHEMA_VERSION = "0.1"
+SCHEMA_VERSION = "0.2"
 
 WEIGHTS = {"critical": 40, "high": 25, "medium": 10, "low": 5, "info": 0}
 
 # Transform numbers from the IANA registry "IKEv2 Parameters"
-DES, TRIPLE_DES = 2, 3
+DES, TRIPLE_DES, NULL = 2, 3, 11
 MD5_INTEGRITY, MD5_PRF = {1, 4, 6}, {1}
 SHA1_INTEGRITY, SHA1_PRF = {2, 7}, {2}
 
@@ -149,6 +150,15 @@ def check_key_use(tunnel):
 
 # --- The rules ---
 
+GROUP_22_QUOTE = 'RFC 8247, section 2.4: "This has resulted in group 22 to be demoted to MUST NOT."'
+GROUPS_23_24_QUOTE = (
+    'RFC 8247, section 2.4: "Groups 23 and 24 have been demoted to SHOULD NOT and are expected to '
+    'be further downgraded in the near future to MUST NOT."'
+)
+NULL_QUOTE = (
+    'RFC 8247, section 2.1: "This was fixed and this document now lists ENCR_NULL as MUST NOT."'
+)
+
 NEW_GROUP = "Use DH group 19 (ecp256) or 14 (modp2048), or a stronger one, on both gateways."
 
 RULES = [
@@ -184,6 +194,38 @@ RULES = [
         "RFC 8247, section 2.4; NIST SP 800-77r1, section 7.2.4.2",
         NEW_GROUP,
         algorithm_check(uses(5), "ike_dh_group"),
+    ),
+    Rule(
+        "ike-dh-group-22",
+        "high",
+        "The key exchange uses DH group 22 (1024 bits), which is too weak",
+        GROUP_22_QUOTE,
+        NEW_GROUP,
+        algorithm_check(uses(22), "ike_dh_group"),
+    ),
+    Rule(
+        "ike-dh-group-23",
+        "medium",
+        "The key exchange uses DH group 23, whose origin and design are not trusted",
+        GROUPS_23_24_QUOTE,
+        NEW_GROUP,
+        algorithm_check(uses(23), "ike_dh_group"),
+    ),
+    Rule(
+        "ike-dh-group-24",
+        "medium",
+        "The key exchange uses DH group 24, whose origin and design are not trusted",
+        GROUPS_23_24_QUOTE,
+        NEW_GROUP,
+        algorithm_check(uses(24), "ike_dh_group"),
+    ),
+    Rule(
+        "ike-null",
+        "critical",
+        "IKE is not encrypted at all (NULL encryption)",
+        NULL_QUOTE,
+        "Use AES-256 for IKE, for example aes256gcm16 or aes256 with sha256.",
+        algorithm_check(uses(NULL), "ike_encryption"),
     ),
     Rule(
         "ike-des",
@@ -279,8 +321,9 @@ def assess_tunnel(tunnel):
     return {
         "peers": tunnel["peers"],
         "score": score if handshake_readable else None,
-        "findings": findings,
+        "coverage": {"checked": len(RULES) - len(not_checked), "total": len(RULES)},
         "not_checked": not_checked,
+        "findings": findings,
     }
 
 

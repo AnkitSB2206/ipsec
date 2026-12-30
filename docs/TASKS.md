@@ -72,7 +72,7 @@
 
 ### Week 4 (18 to 24 Jan): parser and rules
 - [ ] Finish the IKEv2 and ESP parser (findings JSON)
-- [x] Rules engine with about 8 to 12 rules, each with a unit test (`analyzer/rules.py`, 11 rules)
+- [x] Rules engine with about 8 to 12 rules, each with a unit test (`analyzer/rules.py`, 15 rules)
 - [ ] Write `DATA_AND_ML_PLAN.md` before any training
 
 ### Week 5 (25 to 31 Jan): MVP
