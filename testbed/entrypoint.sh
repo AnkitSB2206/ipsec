@@ -9,6 +9,9 @@ ip addr add "${INNER_IP}/32" dev lo
 # The IPsec policy then encrypts it, because it matches the tunnel's traffic selectors.
 ip route add "${PEER_INNER}/32" via "${PEER_OUTER}" dev eth0 src "${INNER_IP}"
 
+# Folder for exported keys (used only when save-keys is enabled, i.e. on gw-a).
+mkdir -p /captures/keys
+
 # Start the IKE daemon in the background (its log goes to the container log).
 /usr/lib/ipsec/charon &
 

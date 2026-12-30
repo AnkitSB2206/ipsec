@@ -11,6 +11,7 @@ services:
       PEER_OUTER: 172.30.0.20
     volumes:
       - ./gw-a/swanctl.conf:/etc/swanctl/swanctl.conf:ro
+      - ./gw-a/save-keys.conf:/etc/strongswan.d/charon/save-keys.conf:ro
       - ../data/raw:/captures
     networks:
       lab:
