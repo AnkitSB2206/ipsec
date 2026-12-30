@@ -53,7 +53,7 @@ def packets_at(*times):
 
 def timing_of(times, clock_drift=0.0):
     captured = cap.request_times(packets_at(*times), "172.30.0.10")
-    return cap.check_timing(captured, [0.5] * 9, clock_drift, 5)
+    return cap.check_timing(captured, [0.5] * 9, 0.015, clock_drift, 5)
 
 
 STEADY = [1000 + 0.504 * n for n in range(10)]

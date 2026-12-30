@@ -45,7 +45,6 @@ AFTER_REKEY_SECONDS = 6  # traffic after the rekey, so packets with the new keys
 COMMAND_TIMEOUT = 900  # give up on a stuck command (the first image build takes minutes)
 PING_INTERVAL = 0.5  # seconds between pings
 QUIET_SECONDS = 0.2  # a packet from gw-a after this much silence starts a new request
-MAX_GAP_ERROR = 0.015  # seconds a gap between requests may differ from what was sent
 MAX_CLOCK_DRIFT = 0.001  # clock speed error allowed: 0.1 percent (a good clock has under 0.01)
 LONGEST_WAIT = 300  # do not wait for a rekey if the child lifetime is longer than this
 
@@ -116,10 +115,11 @@ def request_times(packets, sender):
     return times
 
 
-def check_timing(captured, sent_gaps, clock_drift, seconds):
+def check_timing(captured, sent_gaps, max_gap_error, clock_drift, seconds):
     """Compare the captured request times with what was sent, and the clock with the hardware.
 
     captured: request times in the capture. sent_gaps: gaps between the requests sent.
+    max_gap_error: how far these may differ, in seconds, see TRAFFIC.
     clock_drift: how far the clock moved against the hardware timer during those seconds.
     """
     captured_gaps = gaps(captured)
@@ -128,7 +128,7 @@ def check_timing(captured, sent_gaps, clock_drift, seconds):
         gap_error = max(abs(a - b) for a, b in zip(captured_gaps, sent_gaps, strict=True))
     return {
         "ok": gap_error is not None
-        and gap_error <= MAX_GAP_ERROR
+        and gap_error <= max_gap_error
         and abs(clock_drift) <= MAX_CLOCK_DRIFT * seconds,
         "largest_gap_error_ms": None if gap_error is None else round(gap_error * 1000, 1),
         "clock_drift_ms": round(clock_drift * 1000, 1),
@@ -137,8 +137,9 @@ def check_timing(captured, sent_gaps, clock_drift, seconds):
 
 # --- Traffic types ---
 # To add one: write a function that sends traffic from gw-a to gw-b for the given number of
-# seconds, and add it to TRAFFIC. It must return the gaps in seconds between the requests it
-# sent, for the timing check. Leave more than QUIET_SECONDS of silence between requests.
+# seconds, and add it to TRAFFIC with the gap error to allow. For the timing check, it must return
+# the gaps in seconds between the requests it sent, and leave more than QUIET_SECONDS of silence
+# between them.
 
 
 def send_icmp(source, target, seconds):
@@ -171,7 +172,10 @@ def send_http(source, target, seconds):
     return gaps(sent)
 
 
-TRAFFIC = {"icmp": send_icmp, "http": send_http}
+# For each type: the function, and how many seconds a gap may differ from what was sent. One ping
+# program sends all pings, so they are precise. Each web request starts a new program in the
+# container, which takes a varying number of milliseconds.
+TRAFFIC = {"icmp": (send_icmp, 0.015), "http": (send_http, 0.05)}
 
 
 # --- Settings and labels ---
@@ -272,8 +276,9 @@ def record(settings, traffic):
 
     seconds = traffic_seconds(settings)
     print(f"Sending {traffic} traffic for {seconds} seconds")
+    send, max_gap_error = TRAFFIC[traffic]
     clock_start, hardware_start = time.time(), hardware_time()
-    sent_gaps = TRAFFIC[traffic](*tunnel_addresses(settings), seconds)
+    sent_gaps = send(*tunnel_addresses(settings), seconds)
     elapsed = hardware_time() - hardware_start
     clock_drift = time.time() - clock_start - elapsed
 
@@ -286,7 +291,9 @@ def record(settings, traffic):
     if expects_rekey(settings) and rekeys < 1:
         raise CaptureError("no rekey in the capture, although the child lifetime is short")
     sender = gen.ADDRESSES[settings.ip_version]["gw-a"]["outer"]
-    timing = check_timing(request_times(packets, sender), sent_gaps, clock_drift, elapsed)
+    timing = check_timing(
+        request_times(packets, sender), sent_gaps, max_gap_error, clock_drift, elapsed
+    )
     return rekeys, timing
 
 
