@@ -38,6 +38,9 @@
 | D-025 | 30 Dec 2026 | **PFS leaves no trace in a capture unless the capture spans a rekey.** So PFS is config-stated only, unless a rekey is captured. Dataset captures must use short key lifetimes so that a rekey happens. | The first child SA is always created in the IKE_AUTH exchange, and its keys come from the IKE handshake, so PFS on and off look the same. The extra DH exchange only happens in a later CREATE_CHILD_SA rekey. That exchange is encrypted, so even then PFS can only be inferred (for example from message size), not read. Seen in the lab: the DH group appeared in strongSwan's status only after a rekey. | Label PFS on every capture (a model could not learn it from captures without a rekey) | Decided |
 | D-026 | 30 Dec 2026 | **Evidence for: PFS can be inferred from the size of a captured child rekey.** Findings based on it are labelled Inferred, never Verified. | Controlled lab test: two captures with the same settings, differing only in PFS (tunnel, IPv4, IKE `aes256-sha256-modp2048`, ESP `aes256gcm16`, ping). The CREATE_CHILD_SA request grew from 208 to 480 bytes and the response from 192 to 464, so 272 bytes each. IKE_SA_INIT and IKE_AUTH did not change. A batch of 8 more on/off pairs (2 modes, 2 cipher sets, 2 DH groups) gave exactly +272 bytes for `modp2048` and +80 for `ecp256` every time. That fits the extra DH data: the public key plus 16 bytes of headers. The sizes are readable without keys. **Limits:** strongSwan 5.9.14 to itself, PSK, one proposal, IPv4 and ping only. An IKE rekey uses the same message type and always contains DH data, so it must be told apart first (a child rekey is followed by new ESP SPIs). All sizes: see [Evidence for D-026](#evidence-for-d-026-pfs-and-rekey-message-sizes). | Treat PFS as config-stated only, even with a rekey (D-025) | Decided |
 | D-027 | 30 Dec 2026 | **Rekey size alone does not always reveal PFS.** This limits D-026. The parser says "on" only if both rekey messages have 272 bytes or more, "off" only if both have 224 or less, and otherwise "not determinable". | Four extra captures with settings outside the D-026 test (request / response in bytes): IPv6 tunnel without PFS 256 / 240, IPv6 transport without PFS 272 / 256, IPv4 `curve25519` with PFS 256 / 240, IPv6 `ecp256` with PFS 317 / 305. The first and third are identical although PFS differs, because IPv6 addresses take more room and a `curve25519` key is short. The parser called none of the four wrongly, but could decide only the last. | Set one threshold between the two groups (would give wrong answers for these captures) | Decided |
+| D-028 | 30 Dec 2026 | **We keep Scapy** as the packet library, although it is GPL-2.0-only and our code is MIT (D-023). All Scapy calls stay in one thin module, `analyzer/packets.py`, so that it can be swapped. **Revisit if we ever distribute a Docker image or a bundled binary**, including pushing an image that contains Scapy to a public registry. | The obligations of GPL-2.0 attach to distribution. We declare Scapy as a dependency in `requirements.txt` and do not ship it. GPL-2.0 has no network-use clause (the AGPL does), so hosting the service does not trigger it. This is our reading, not legal advice. | Write our own capture and IKE reader now (more code to get wrong), or `tshark` (also GPL, and a separate program to install) | Decided |
+| D-029 | 30 Dec 2026 | **PFS is inferred only from rekey sizes inside the ranges measured in D-026** (192 to 224 bytes: off; 272 to 304 and 464 to 496: on). Any other size is "not determinable". This tightens D-027, under which the parser also answered for sizes beyond those ranges, with a confidence of 0.7. | The 0.7 was a judgement and not a measurement. A finding about missing PFS should not rest on it. The cost: the IPv6 captures of D-027 with PFS on (317 / 305 and 517 / 505 bytes) are now undecided, although "on" was correct. | Keep answering outside the ranges with a lower confidence | Decided |
+| D-030 | 30 Dec 2026 | **Score weights:** start at 100 and subtract once per finding: critical 40, high 25, medium 10, low 5, info 0. Never below 0. Rules, severities and reasoning: see [Score weights](#score-weights-for-d-030). | The weight depends only on the severity, and the severity follows the wording of the standard, so nobody has to argue about points rule by rule. | A separate weight for each rule (looks more precise than it is) | Decided |
 
 ### Evidence for D-026: PFS and rekey message sizes
 
@@ -59,13 +62,47 @@ Measured on 30 Dec 2026. Each row is a pair of captures that differ only in PFS.
 
 **Does the size also identify the DH group?** Only partly. It shows the size of the DH public key, which was enough to tell `modp2048` from `ecp256` here. Groups with equally long keys cannot be told apart, for example `modp768` and `ecp384` (96 bytes each), and encryption padding can hide small differences. Only two groups were tested, and the PFS group was always the same as the IKE group, which is readable in IKE_SA_INIT anyway.
 
+### Score weights for D-030
+
+**The weights are our judgement [Estimate].** No standard gives points. The standards decide the severity, and the severity decides the points:
+
+| Severity | Points | When we use it | Why this many points |
+|---|---|---|---|
+| critical | 40 | The standard forbids it and says it can be broken cheaply | One such finding alone brings the score to 60 |
+| high | 25 | NIST or the RFC forbids or does not approve it, or the IETF has deprecated it | Two of them halve the score |
+| medium | 10 | Still allowed, but the standard recommends something better | Several together matter, one alone does not |
+| low | 5 | Outside a recommended value, with a small effect | Visible in the score, but never decisive |
+| info | 0 | The standard accepts it. Worth knowing only | An accepted choice must not cost points |
+
+The 11 rules. Every reference was looked up in the text of the document on 30 Dec 2026.
+
+| Rule | Severity | What the standard says |
+|---|---|---|
+| `ike-v1` IKEv1 in use | high | RFC 9395, section 3: IKEv1 is deprecated, and systems running it should be upgraded. SP 800-77r1, section 3.9: upgrading to IKEv2 is recommended |
+| `ike-dh-group-1` | critical | RFC 8247, section 2.4: MUST NOT, can be broken within hours. SP 800-77r1, section 7.2.4.2: not NIST-approved |
+| `ike-dh-group-2` | high | RFC 8247, section 2.4: SHOULD NOT, weak against well-funded attackers. SP 800-77r1, section 7.2.4.2: not NIST-approved |
+| `ike-dh-group-5` | high | RFC 8247, section 2.4: SHOULD NOT, security margin too narrow. SP 800-77r1, section 7.2.4.2: not NIST-approved |
+| `ike-des` | critical | RFC 8247, section 2.1: MUST NOT, provides no meaningful security |
+| `ike-3des` | high | SP 800-131A Rev. 2, section 2, table 1: encryption disallowed after 2023. RFC 8247, section 2.1, is milder (MAY) and older |
+| `ike-md5` MD5 for integrity or PRF | high | RFC 8247, sections 2.2 and 2.3: MUST NOT. SP 800-77r1, section 7.2.3: shall not be used |
+| `ike-sha1` SHA-1 for integrity or PRF | medium | SP 800-77r1, section 7.2.3: still approved, but SHA-2 is recommended. RFC 8247, sections 2.2 and 2.3: MUST-, being phased out |
+| `ike-aes-128` | info | SP 800-131A Rev. 2, section 2, table 1: AES-128 is acceptable. SP 800-77r1, section 7.2.3: 256-bit keys leave more margin against a future quantum computer |
+| `pfs-missing` | medium | SP 800-77r1, section 7.2.6: PFS should be used unless the extra computing is a problem |
+| `esp-long-key-use` | low | SP 800-77r1, table 1: a lifetime of 8 hours for IPsec keys |
+
+Choices worth remembering:
+- **One finding per weakness, not per place.** SHA-1 as both integrity and PRF is one finding, because it is normally one setting.
+- **An inferred finding (PFS) costs the full points.** The parser only answers inside the measured ranges, where its confidence is 0.95. Decide again when ML adds findings with lower confidence.
+- **No handshake, no score.** If the IKE algorithms cannot be read (no IKE_SA_INIT in the capture, or IKEv1), the score is empty. A 100 would then only mean that we saw nothing.
+- **The score covers only what is visible.** Rules that could not be checked are listed next to it. A score of 100 does not mean the ESP cipher or the authentication is good.
+- **SP 800-131A Rev. 2 (March 2019) is the version we cite.** Revision 3 was only a draft when we looked.
+
 ---
 
 ## Still to decide
 
 | Topic | Needed by | Notes |
 |---|---|---|
-| **Score weights** (how much each finding subtracts from 100) | Week 4 | Write the weights here before building the score. |
 | **ML metrics and target numbers** | Week 4, before any training | Accuracy, macro-F1, calibration. Targets are estimates in the plan. |
 | Project name and public URL | Week 5 | |
 | Licence for the dataset | Before publishing the dataset | Code is MIT (D-023). Check dataset licence rules. |

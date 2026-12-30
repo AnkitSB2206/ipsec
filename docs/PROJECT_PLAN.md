@@ -1,7 +1,7 @@
 # PROJECT_PLAN: IPsec VPN Analyzer and Security Assessment Platform
 
 **Last updated:** 30 December 2026
-**Status:** Draft v0.5 (code licence, public repo and AI coding tool decided; see Changelog at the end)
+**Status:** Draft v0.6 (Scapy kept, PFS wording softened, score weights set; see Changelog at the end)
 **Owner:** (your name)
 **How to use this file:** This is the master reference. Check it before starting any task. If a decision changes, edit this file and update the date above. Sections 5, 6 and 7 are deliberately short and will move to their own files later (see section 12).
 
@@ -101,9 +101,9 @@ Upload a recording of a VPN's traffic (a **pcap** file), and the tool tells you 
 1. Validates the file (size, type) and parses it in an isolated process
 2. Extracts **only IKE-level facts** from the readable first exchange (IKE_SA_INIT): IKE version, proposed and selected IKE encryption, integrity and PRF algorithms, DH group, vendor hints, NAT traversal. These describe the IKE channel itself, not the data tunnel.
 3. Reads ESP packet headers: SPIs, sequence numbers, packet sizes and timing, and rekey timing (a new SPI appearing)
-4. Runs about 8 to 12 rules **[Estimate]** on what is visible, for example: IKEv1 in use, weak DH group (1, 2, 5), DES or 3DES at IKE level, MD5 or SHA-1 for IKE integrity or PRF, very long observed rekey interval
+4. Runs about 8 to 12 rules **[Estimate]** on what is visible, for example: IKEv1 in use, weak DH group (1, 2, 5), DES or 3DES at IKE level, MD5 or SHA-1 for IKE integrity or PRF, missing PFS where it is determinable, very long observed rekey interval
 5. Computes a score out of 100 (start at 100, subtract weighted penalties; weights written down in `DECISIONS.md`)
-6. Marks as **"Not determinable from this capture"** what an encrypted exchange hides, instead of guessing: authentication method, ESP cipher, tunnel vs transport mode, PFS, and child-SA lifetime. In IKEv2 these live in the encrypted exchanges. They come later from the config (F14), from ML inference (F10), or from lab-only decryption with keys. **[Unverified]** how to export keys from strongSwan for the last option.
+6. Marks as **"Not determinable from this capture"** what an encrypted exchange hides, instead of guessing: authentication method, ESP cipher, tunnel vs transport mode, and child-SA lifetime. PFS usually belongs here too: it is only sometimes inferable (see section 3). In IKEv2 these live in the encrypted exchanges. They come later from the config (F14), from ML inference (F10), or from lab-only decryption with keys. **[Unverified]** how to export keys from strongSwan for the last option.
 
 **Outputs**
 - Security score and per-category grades
@@ -158,14 +158,14 @@ In IKEv2, only the first exchange (**IKE_SA_INIT**) is readable. The exchange th
 | Rekey timing (a new SPI appears) | **Yes** | Parser: **Verified** estimate of lifetime |
 | Authentication method | **No** (inside encrypted IKE_AUTH) | **Config-stated** (F14), or lab-only decryption with keys |
 | ESP cipher, tunnel vs transport mode, child-SA lifetime | **No** | **Config-stated** (F14), **Inferred** by ML (F10), or lab-only decryption with keys |
-| PFS | **No.** Without a rekey in the capture, PFS on and off look the same, because the first child keys always come from the initial handshake (IKE_AUTH). | **Config-stated** (F14) only. If a rekey is captured, it may also be **Inferred** by ML (F10), or read with lab-only decryption (D-025). |
+| PFS | **Sometimes, indirectly.** Without a rekey in the capture, PFS on and off look the same, because the first child keys always come from the initial handshake (IKE_AUTH). | **Inferred** from the sizes of child rekey messages, only within the ranges we measured. **Not determinable** outside them, or without a rekey (D-025 to D-029). Otherwise **Config-stated** (F14), or lab-only decryption with keys. |
 
-**[Unverified]** How well PFS and ESP cipher can be inferred from packet sizes and rekey patterns. Treat it as a research question to test in week 7. This makes the ML and config parts more valuable, but every claim must carry an evidence label.
+**PFS:** tested in the lab. It is sometimes inferable from child rekey sizes, but not always: IPv6 without PFS and `curve25519` with PFS give the same sizes (D-027). The ranges come from strongSwan only. **[Unverified]** How well the ESP cipher can be inferred from packet sizes and rekey patterns. Treat it as a research question to test in week 7. This makes the ML and config parts more valuable, but every claim must carry an evidence label.
 
 ### Evidence labels
 - **Verified:** read directly from the packets. Not a guess.
 - **Config-stated:** read from a config the user supplied. It shows what is configured, not proof of what is running.
-- **Inferred:** predicted by ML from encrypted traffic, always shown with a confidence value.
+- **Inferred:** concluded from indirect evidence, by ML or by a measured pattern such as rekey sizes, always shown with a confidence value.
 - **Not determinable:** the capture and config do not contain enough to say.
 
 ### Three-way consistency check (after the MVP)
@@ -265,7 +265,7 @@ flowchart TB
   - `title`: a short plain-language name
   - `source`: the evidence label (verified, config-stated, inferred, not determinable)
   - `evidence`: packet numbers and raw field values, or config lines
-  - `standard reference`: the NIST or RFC section the rule comes from
+  - `standard_reference`: the NIST or RFC section the rule comes from
   - `confidence`: 1.0 for verified and config-stated, a calibrated probability for inferred
   - `recommendation`: what to change, in plain language
 - **Parser, ML and rules are separate modules,** so each can be tested alone and another VPN type can plug in later.
@@ -281,7 +281,7 @@ flowchart TB
 | VPN software | strongSwan in Docker Compose | Open source, widely used, easy to vary settings |
 | Traffic generation | `ping`, `iperf3`, `curl`; later `swaks` (email), SIPp (VoIP), `ffmpeg` (video) | Free, scriptable |
 | Capture | `tcpdump`, Wireshark for inspection | Standard tools |
-| Parsing | Scapy (Python) | Easy to script IKE and ESP. `tshark` is a cross-check, not the core. |
+| Parsing | Scapy (Python), GPL-2.0-only, kept behind `analyzer/packets.py` (D-028) | Easy to script IKE and ESP. `tshark` is a cross-check, not the core. |
 | ML | scikit-learn first, XGBoost optional | Small data, runs on CPU. The 8 GB GPU is not needed for v1.0. |
 | Explainability | Feature importance first, SHAP later | Shows why a prediction was made |
 | Backend | FastAPI | Simple, fast, good docs |
@@ -491,6 +491,10 @@ A 6 to 7 minute story that anyone can follow. It uses built-in sample captures, 
 
 ## Changelog
 
+- **v0.6 (30 December 2026):**
+  - PFS is now described as sometimes inferable from child rekey sizes, within the ranges we measured, and not determinable outside them (D-027, D-029). The missing-PFS rule removed in v0.2 is back for those cases.
+  - Scapy stays, behind one module (D-028). Score weights are set (D-030).
+  - The findings field `standard reference` is spelled `standard_reference`, like the other JSON keys.
 - **v0.5 (30 December 2026):**
   - Moved three decided questions from section 11 to section 6: MIT code licence (D-023), public repo (D-021), and Claude Code with a Pro subscription (D-024). The dataset licence stays open.
   - Noted the Claude Pro subscription as the one exception to "free tools only" (D-010).
