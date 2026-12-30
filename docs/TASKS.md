@@ -1,7 +1,7 @@
 # TASKS
 
 **Last updated:** 30 December 2026
-**Plan:** see [PROJECT_PLAN.md](PROJECT_PLAN.md) v0.4 (12 weeks: 10 build + 2 buffer, starting 28 Dec 2026)
+**Plan:** see [PROJECT_PLAN.md](PROJECT_PLAN.md) v0.5 (12 weeks: 10 build + 2 buffer, starting 28 Dec 2026)
 **How to use:** plan the week on Monday, tick items as you finish them, demo to yourself on Friday, then update this file, `PROJECT_PLAN.md` and `DECISIONS.md`. Keep only the current week in detail.
 
 **Definition of done (every task)**
