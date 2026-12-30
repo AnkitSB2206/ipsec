@@ -1,4 +1,8 @@
-# Lab 1 testbed: two strongSwan gateways on a private Docker network.
+# Lab testbed: two strongSwan gateways on a private Docker network.
+#
+# LAB_CONFIG picks the folder (relative to this one) that holds gw-a/swanctl.conf and
+# gw-b/swanctl.conf. Without it, the Lab 1 files in this folder are used. Example:
+#   LAB_CONFIG=configs/weak docker compose up -d --build
 services:
   gw-a:
     build: .
@@ -9,13 +13,22 @@ services:
       INNER_IP: 10.1.0.1
       PEER_INNER: 10.2.0.1
       PEER_OUTER: 172.30.0.20
+      INNER_IP6: fd00:10:1::1
+      PEER_INNER6: fd00:10:2::1
+      PEER_OUTER6: fd00:172:30::20
     volumes:
-      - ./gw-a/swanctl.conf:/etc/swanctl/swanctl.conf:ro
+      - type: bind
+        source: ./${LAB_CONFIG:-.}/gw-a/swanctl.conf
+        target: /etc/swanctl/swanctl.conf
+        read_only: true
+        bind:
+          create_host_path: false  # a mistyped LAB_CONFIG gives an error, not an empty folder
       - ./gw-a/save-keys.conf:/etc/strongswan.d/charon/save-keys.conf:ro
       - ../data/raw:/captures
     networks:
       lab:
         ipv4_address: 172.30.0.10
+        ipv6_address: fd00:172:30::10
 
   gw-b:
     build: .
@@ -26,16 +39,27 @@ services:
       INNER_IP: 10.2.0.1
       PEER_INNER: 10.1.0.1
       PEER_OUTER: 172.30.0.10
+      INNER_IP6: fd00:10:2::1
+      PEER_INNER6: fd00:10:1::1
+      PEER_OUTER6: fd00:172:30::10
     volumes:
-      - ./gw-b/swanctl.conf:/etc/swanctl/swanctl.conf:ro
+      - type: bind
+        source: ./${LAB_CONFIG:-.}/gw-b/swanctl.conf
+        target: /etc/swanctl/swanctl.conf
+        read_only: true
+        bind:
+          create_host_path: false
       - ../data/raw:/captures
     networks:
       lab:
         ipv4_address: 172.30.0.20
+        ipv6_address: fd00:172:30::20
 
 networks:
   lab:
     driver: bridge
+    enable_ipv6: true
     ipam:
       config:
         - subnet: 172.30.0.0/24
+        - subnet: fd00:172:30::/64

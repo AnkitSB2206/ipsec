@@ -1,11 +1,16 @@
-# Lab 1 testbed
+# Lab testbed
 
-Two strongSwan gateways in Docker with one IKEv2 tunnel between them. **Lab only:** the pre-shared key is in the config files on purpose.
+Two strongSwan gateways in Docker with one IKEv2 tunnel between them. By default it runs the
+Lab 1 tunnel described here. It can also run [generated configs](#run-a-generated-config). **Lab only:** the pre-shared key is in the config files on purpose.
 
 | | gw-a | gw-b |
 |---|---|---|
 | Outer address (Docker net 172.30.0.0/24) | 172.30.0.10 | 172.30.0.20 |
 | Inner address (protected side) | 10.1.0.1 | 10.2.0.1 |
+| Outer IPv6 address (Docker net fd00:172:30::/64) | fd00:172:30::10 | fd00:172:30::20 |
+| Inner IPv6 address | fd00:10:1::1 | fd00:10:2::1 |
+
+Lab 1 settings:
 
 - IKE: IKEv2, `aes256-sha256-modp2048`, PSK auth
 - ESP: tunnel mode, `aes256gcm16-modp2048` (the DH group is used for PFS on rekey)
@@ -15,7 +20,7 @@ Two strongSwan gateways in Docker with one IKEv2 tunnel between them. **Lab only
 - **Key export (LAB ONLY):** gw-a writes its IKE and ESP keys to `../data/raw/keys/` in Wireshark's
   format (`gw-a/save-keys.conf`). Never enable this on a real gateway.
 
-## Commands
+## Commands (Lab 1)
 
 Run from this folder (`testbed/`).
 
@@ -55,11 +60,46 @@ The keys change with every new tunnel or rekey, so run `./wireshark-keys.sh` aga
 each new capture. `wireshark-keys.sh` also fixes two field names that strongSwan 5.9 writes
 in an older format (the AES-GCM ICV length, and NULL authentication for AES-GCM).
 
+## Run a generated config
+
+`generate_config.py` writes configs for other settings into `configs/<name>/` (git-ignored).
+`LAB_CONFIG` tells Docker Compose which folder to use. Without it, you get Lab 1.
+
+```sh
+# 1. See the presets, then generate one
+python3 generate_config.py --list
+python3 generate_config.py --preset weak
+
+# 2. Start the lab with it (use --build the first time after updating the repo)
+LAB_CONFIG=configs/weak docker compose up -d --build --force-recreate
+
+# 3. Bring up the tunnel and check which algorithms are in use
+docker exec gw-a swanctl --initiate --child net
+docker exec gw-a swanctl --list-sas
+
+# 4. Ping through it (pick the line that matches the config)
+docker exec gw-a ping -c 3 -I 10.1.0.1 10.2.0.1              # tunnel mode, IPv4
+docker exec gw-a ping -c 3 172.30.0.20                       # transport mode, IPv4
+docker exec gw-a ping -c 3 -I fd00:10:1::1 fd00:10:2::1      # tunnel mode, IPv6
+docker exec gw-a ping -c 3 fd00:172:30::20                   # transport mode, IPv6
+
+# 5. Go back to Lab 1
+docker compose up -d --force-recreate
+```
+
+- Set `LAB_CONFIG` on every `docker compose up`. If you leave it out, you are back on Lab 1.
+- `--force-recreate` makes the gateways read the config again, even if only its contents changed.
+- If Compose says `bind source path does not exist`, check the folder name in `LAB_CONFIG`.
+
 ## What to expect in the capture
 
 1. `IKE_SA_INIT` request and response on UDP 500, in the clear (proposals, DH key exchange, nonces).
 2. `IKE_AUTH` request and response on UDP 4500, encrypted (identities, PSK proof, traffic selectors).
 3. ESP packets (IP protocol 50): only the SPI and sequence number are readable. The inner 10.x packets are encrypted.
+
+You may also see an extra encrypted `INFORMATIONAL` pair (`inf2` in tcpdump) after IKE_AUTH. It
+comes from MOBIKE, which tells the peer about a gateway's other addresses. Each gateway now has
+both an IPv4 and an IPv6 address, so captures made before IPv6 was added do not show it.
 
 With the `ipsec-lab` profile, IKE_AUTH shows its decrypted payloads (IDs `gw-a`/`gw-b`, AUTH,
 traffic selectors) and each ESP packet shows the inner ICMP packet between 10.1.0.1 and 10.2.0.1.

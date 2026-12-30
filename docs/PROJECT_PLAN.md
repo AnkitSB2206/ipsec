@@ -157,7 +157,8 @@ In IKEv2, only the first exchange (**IKE_SA_INIT**) is readable. The exchange th
 | ESP SPIs, sequence numbers, packet sizes, timing | **Yes** | Parser: **Verified** |
 | Rekey timing (a new SPI appears) | **Yes** | Parser: **Verified** estimate of lifetime |
 | Authentication method | **No** (inside encrypted IKE_AUTH) | **Config-stated** (F14), or lab-only decryption with keys |
-| ESP cipher, tunnel vs transport mode, PFS, child-SA lifetime | **No** | **Config-stated** (F14), **Inferred** by ML (F10), or lab-only decryption with keys |
+| ESP cipher, tunnel vs transport mode, child-SA lifetime | **No** | **Config-stated** (F14), **Inferred** by ML (F10), or lab-only decryption with keys |
+| PFS | **No.** Without a rekey in the capture, PFS on and off look the same, because the first child keys always come from the initial handshake (IKE_AUTH). | **Config-stated** (F14) only. If a rekey is captured, it may also be **Inferred** by ML (F10), or read with lab-only decryption (D-025). |
 
 **[Unverified]** How well PFS and ESP cipher can be inferred from packet sizes and rekey patterns. Treat it as a research question to test in week 7. This makes the ML and config parts more valuable, but every claim must carry an evidence label.
 
@@ -312,6 +313,7 @@ Metrics, split method and target numbers are fixed first and written in `DECISIO
 - **Factors varied:** mode (tunnel/transport), encryption (AES-128/256), AES-GCM vs AES-CBC plus HMAC, DH group, PFS on/off, IKE version, IPv4/IPv6, lifetime.
 - **Traffic types:** ICMP, web browsing, file transfer first. Add email, video streaming and simulated VoIP later.
 - **The full grid is about 96 configurations** **[Estimate]**: mode (2) × cipher options (4: AES-128-GCM, AES-256-GCM, AES-128-CBC + SHA-2, AES-256-CBC + SHA-2) × DH groups (about 3) × PFS on/off (2) × IPv4/IPv6 (2). **Start with a subset of 30 to 50**, 3 to 6 traffic types, 3 to 5 repeated runs each, which gives roughly 300 to 1,500 captures **[Estimate]**. Automate it and run it overnight.
+- **Short key lifetimes are required:** every dataset capture must be long enough, with key lifetimes short enough, to contain at least one rekey. Otherwise PFS on and off look the same, and the PFS label cannot be learned (D-025).
 - **Labels:** generated automatically from the config used, saved beside each pcap. No hand labelling.
 - **Limits to state openly:** scripted traffic is cleaner than real traffic, and real WhatsApp traffic cannot be faithfully reproduced in a lab. Approximate it, or use a public dataset for that class, and say so.
 
