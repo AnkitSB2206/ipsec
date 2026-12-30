@@ -53,7 +53,13 @@ tests/
   ```
 
   Each fact is labelled verified, inferred or not determinable, and points to the packets it comes
-  from. To compare the parser with labelled lab captures, run
+  from.
+
+  For the security findings and a score out of 100, run
+  `.venv/bin/python -m analyzer.rules capture.pcap`. The score covers only what is visible in the
+  capture. The rules and weights are explained in [docs/DECISIONS.md](docs/DECISIONS.md) (D-030).
+
+  To compare the parser with labelled lab captures, run
   `.venv/bin/python -m analyzer.validate <dataset folder>`.
 
 ## Documentation
