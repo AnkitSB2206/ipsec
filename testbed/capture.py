@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+"""Make one labelled capture of a lab tunnel, with one command. LAB ONLY.
+
+Examples (run from the repo root):
+    python3 testbed/capture.py weak icmp
+    python3 testbed/capture.py my-config http     (a config made with generate_config.py)
+
+It writes the config, starts the gateways, captures while traffic runs through the tunnel,
+waits for a rekey, and shuts the lab down again. It takes about 40 seconds.
+
+Output, in a new folder data/raw/<config>-<traffic>-<time>/ (git-ignored):
+    capture.pcap    IKE and ESP packets between the gateways
+    labels.json     the true settings of this capture
+    keys/           the keys to decrypt it (see testbed/wireshark-keys.sh)
+
+labels.json is written last, and only if everything worked. A folder without it is a failed
+run, so do not use it.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from dataclasses import fields
+from datetime import UTC, datetime
+from pathlib import Path
+
+import generate_config as gen
+
+TESTBED = Path(__file__).resolve().parent
+RAW_DIR = TESTBED.parent / "data" / "raw"
+GATEWAYS = ("gw-a", "gw-b")
+
+CAPTURE_FILTER = "udp port 500 or udp port 4500 or esp"
+PLAIN_SECONDS = 10  # how long traffic runs when we do not wait for a rekey
+AFTER_REKEY_SECONDS = 6  # traffic after the rekey, so packets with the new keys are captured
+LONGEST_WAIT = 300  # do not wait for a rekey if the child lifetime is longer than this
+
+
+class CaptureError(Exception):
+    """Something went wrong, so this run must not produce labels."""
+
+
+# --- Running commands ---
+
+
+def run(*command, env=None):
+    """Run a command and return its output. Raise CaptureError if it fails."""
+    result = subprocess.run(command, capture_output=True, text=True, env=env, check=False)
+    if result.returncode:
+        output = (result.stdout + result.stderr).strip()
+        raise CaptureError(f"command failed: {' '.join(command)}\n{output}")
+    return result.stdout
+
+
+def in_gateway(gateway, *command):
+    return run("docker", "exec", gateway, *command)
+
+
+def in_background(gateway, *command):
+    return run("docker", "exec", "-d", gateway, *command)
+
+
+def wait_until(check, what, seconds=20):
+    """Repeat check() until it is true, for at most this many seconds."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        try:
+            if check():
+                return
+        except CaptureError:
+            pass  # not ready yet
+        time.sleep(0.2)
+    raise CaptureError(f"gave up waiting for {what}")
+
+
+# --- Traffic types ---
+# To add one: write a function that sends traffic from gw-a to gw-b for the given number of
+# seconds, and add it to TRAFFIC.
+
+
+def send_icmp(source, target, seconds):
+    """Ping twice per second."""
+    in_gateway("gw-a", "ping", "-i", "0.5", "-w", str(seconds), "-I", source, target)
+
+
+def send_http(source, target, seconds):
+    """Fetch a 20 kB web page from gw-b once per second."""
+    in_background(
+        "gw-b", "python3", "-m", "http.server", "80", "--bind", target, "--directory", "/srv/www"
+    )
+    url = f"http://[{target}]/" if ":" in target else f"http://{target}/"
+    fetch = ("curl", "-fsS", "--max-time", "5", "-o", "/dev/null", "--interface", source, url)
+    wait_until(lambda: in_gateway("gw-a", *fetch) == "", "the web server on gw-b")
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        in_gateway("gw-a", *fetch)
+        time.sleep(1)
+
+
+TRAFFIC = {"icmp": send_icmp, "http": send_http}
+
+
+# --- Settings and labels ---
+
+
+def load_settings(name, configs_dir=gen.CONFIGS_DIR):
+    """Return the settings for a preset, or for a config made earlier."""
+    if name in gen.PRESETS:
+        return gen.PRESETS[name][1]
+    labels_file = Path(configs_dir) / name / "labels.json"
+    if not labels_file.is_file():
+        raise CaptureError(
+            f"no preset or config called '{name}'. Make it first with generate_config.py"
+        )
+    labels = json.loads(labels_file.read_text())
+    names = [field.name for field in fields(gen.Settings)]
+    return gen.Settings(**{key: labels[key] for key in names if key in labels})
+
+
+def expects_rekey(settings):
+    return settings.child_lifetime <= LONGEST_WAIT
+
+
+def traffic_seconds(settings):
+    """How long to send traffic: past the first rekey, if that is not too far away."""
+    if expects_rekey(settings):
+        return settings.child_lifetime + AFTER_REKEY_SECONDS
+    return PLAIN_SECONDS
+
+
+def tunnel_addresses(settings):
+    """The addresses on gw-a and gw-b whose traffic the tunnel protects."""
+    side = "inner" if settings.mode == "tunnel" else "outer"
+    return tuple(gen.ADDRESSES[settings.ip_version][gateway][side] for gateway in GATEWAYS)
+
+
+def count_child_rekeys(packets):
+    """Count rekeys of the data keys in tcpdump's text output.
+
+    Every new set of keys gets a new SPI (an ID number in each ESP packet), so the number of
+    rekeys is the number of different SPIs in one direction, minus one.
+    """
+    spis = {}
+    for sender, spi in re.findall(r"IP6? (\S+) > \S+ ESP\(spi=(0x[0-9a-f]+)", packets):
+        spis.setdefault(sender, set()).add(spi)
+    if len(spis) != 2:
+        raise CaptureError("the capture does not contain ESP packets in both directions")
+    return min(len(found) for found in spis.values()) - 1
+
+
+def build_labels(config, settings, traffic, started, child_rekeys):
+    """The ground truth of one capture: the config's labels plus facts about this run."""
+    labels = gen.build_labels(config, settings)
+    del labels["name"]
+    return {
+        "config": config,
+        "traffic": traffic,
+        "timestamp": started.isoformat(timespec="seconds"),
+        "child_rekeys": child_rekeys,
+        **labels,
+    }
+
+
+# --- The capture itself ---
+
+
+def check_lab_is_free():
+    running = run("docker", "ps", "-a", "--format", "{{.Names}}").split()
+    if any(gateway in running for gateway in GATEWAYS):
+        raise CaptureError(
+            "the lab is already in use. If you no longer need it, run `docker compose down` "
+            "in testbed/ and try again"
+        )
+
+
+def record(settings, traffic):
+    """Capture one tunnel from its first packet on. The gateways must be running."""
+    for gateway in GATEWAYS:
+        wait_until(
+            lambda gateway=gateway: "lab:" in in_gateway(gateway, "swanctl", "--list-conns"),
+            f"strongSwan on {gateway}",
+        )
+
+    print("Starting the capture and the tunnel")
+    in_background(
+        "gw-a", "tcpdump", "-i", "eth0", "-n", "-U", "-w", "/captures/capture.pcap", CAPTURE_FILTER
+    )
+    # tcpdump writes the file header once it is listening.
+    wait_until(
+        lambda: in_gateway("gw-a", "stat", "-c", "%s", "/captures/capture.pcap").strip() != "0",
+        "tcpdump",
+    )
+    in_gateway("gw-a", "swanctl", "--initiate", "--child", "net", "--timeout", "10")
+
+    seconds = traffic_seconds(settings)
+    print(f"Sending {traffic} traffic for {seconds} seconds")
+    TRAFFIC[traffic](*tunnel_addresses(settings), seconds)
+
+    time.sleep(2)  # let tcpdump write its last packets
+    in_gateway("gw-a", "pkill", "-INT", "tcpdump")
+    wait_until(lambda: "tcpdump" not in in_gateway("gw-a", "ps", "-eo", "comm"), "tcpdump to stop")
+
+    rekeys = count_child_rekeys(in_gateway("gw-a", "tcpdump", "-n", "-r", "/captures/capture.pcap"))
+    if expects_rekey(settings) and rekeys < 1:
+        raise CaptureError("no rekey in the capture, although the child lifetime is short")
+    return rekeys
+
+
+def capture(config, traffic):
+    """Make one labelled capture. Return the folder it is in."""
+    settings = load_settings(config)
+    check_lab_is_free()
+    # Write the config again, so that it always matches the labels.
+    config_dir = gen.write_config(config, settings)
+
+    started = datetime.now(UTC)
+    folder = RAW_DIR / f"{config}-{traffic}-{started:%Y%m%dT%H%M%SZ}"
+    (folder / "keys").mkdir(parents=True)
+
+    env = os.environ | {
+        "LAB_CONFIG": str(config_dir.relative_to(TESTBED)),
+        "LAB_CAPTURES": str(folder),
+    }
+    compose = ("docker", "compose", "-f", str(TESTBED / "docker-compose.yml"))
+    try:
+        print(f"Starting the gateways with config '{config}'")
+        run(*compose, "up", "-d", "--build", env=env)
+        try:
+            rekeys = record(settings, traffic)
+        finally:
+            # The container writes as root. Hand the files to the user running this script.
+            owner = f"{os.getuid()}:{os.getgid()}"
+            in_gateway("gw-a", "chown", "-R", owner, "/captures")
+    finally:
+        print("Shutting the lab down")
+        run(*compose, "down", "--timeout", "1", env=env)
+
+    labels = build_labels(config, settings, traffic, started, rekeys)
+    (folder / "labels.json").write_text(json.dumps(labels, indent=2) + "\n")
+    return folder
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Make one labelled capture of a lab tunnel (LAB ONLY)."
+    )
+    parser.add_argument("config", help="a preset, or a config made with generate_config.py")
+    parser.add_argument("traffic", choices=TRAFFIC, help="the traffic to send")
+    args = parser.parse_args(argv)
+    try:
+        folder = capture(args.config, args.traffic)
+    except (CaptureError, ValueError) as error:
+        sys.exit(f"Capture failed: {error}")
+    labels = json.loads((folder / "labels.json").read_text())
+    print(f"Done, with {labels['child_rekeys']} rekey(s) of the data keys: {folder}")
+
+
+if __name__ == "__main__":
+    main()

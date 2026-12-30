@@ -3,6 +3,7 @@
 # LAB_CONFIG picks the folder (relative to this one) that holds gw-a/swanctl.conf and
 # gw-b/swanctl.conf. Without it, the Lab 1 files in this folder are used. Example:
 #   LAB_CONFIG=configs/weak docker compose up -d --build
+# LAB_CAPTURES picks the folder for captures and exported keys (used by capture.py).
 services:
   gw-a:
     build: .
@@ -24,7 +25,7 @@ services:
         bind:
           create_host_path: false  # a mistyped LAB_CONFIG gives an error, not an empty folder
       - ./gw-a/save-keys.conf:/etc/strongswan.d/charon/save-keys.conf:ro
-      - ../data/raw:/captures
+      - ${LAB_CAPTURES:-../data/raw}:/captures
     networks:
       lab:
         ipv4_address: 172.30.0.10
@@ -49,7 +50,7 @@ services:
         read_only: true
         bind:
           create_host_path: false
-      - ../data/raw:/captures
+      - ${LAB_CAPTURES:-../data/raw}:/captures
     networks:
       lab:
         ipv4_address: 172.30.0.20

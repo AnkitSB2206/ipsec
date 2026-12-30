@@ -1,10 +1,11 @@
 #!/bin/sh
 # LAB ONLY. Install the keys exported by gw-a (data/raw/keys/) into a Wireshark
 # profile called "ipsec-lab", so Wireshark can decrypt IKE_AUTH and ESP.
-# Usage: ./wireshark-keys.sh   then: wireshark -C ipsec-lab ../data/raw/<file>.pcap
+# Usage: ./wireshark-keys.sh [keys folder]   (default: ../data/raw/keys)
+# Then:  wireshark -C ipsec-lab <file>.pcap
 set -e
 
-KEYS="$(dirname "$0")/../data/raw/keys"
+KEYS="${1:-$(dirname "$0")/../data/raw/keys}"
 PROFILE="${XDG_CONFIG_HOME:-$HOME/.config}/wireshark/profiles/ipsec-lab"
 
 [ -f "$KEYS/esp_sa" ] || { echo "No keys in $KEYS. Bring the tunnel up first." >&2; exit 1; }

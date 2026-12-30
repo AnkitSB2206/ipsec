@@ -91,6 +91,42 @@ docker compose up -d --force-recreate
 - `--force-recreate` makes the gateways read the config again, even if only its contents changed.
 - If Compose says `bind source path does not exist`, check the folder name in `LAB_CONFIG`.
 
+## Make a labelled capture with one command
+
+`capture.py` takes a preset (or a config you made with `generate_config.py`) and a traffic type:
+
+```sh
+docker compose down                  # the lab must not be running already
+python3 capture.py weak icmp         # ping
+python3 capture.py strong http       # web page requests
+```
+
+It generates the config, starts the lab, captures the tunnel while the traffic runs, waits for a
+rekey, and shuts the lab down again. Each run gets its own git-ignored folder,
+`../data/raw/<config>-<traffic>-<time>/`:
+
+| File | What it is |
+|---|---|
+| `capture.pcap` | The IKE and ESP packets |
+| `labels.json` | The true settings, traffic type, start time (UTC) and number of rekeys captured |
+| `keys/` | The keys to decrypt this capture (lab only) |
+
+A folder without `labels.json` is a failed run. Do not use it.
+
+To decrypt a capture in Wireshark:
+
+```sh
+./wireshark-keys.sh ../data/raw/<folder>/keys
+wireshark -C ipsec-lab ../data/raw/<folder>/capture.pcap
+```
+
+**Rekeys:** generated configs replace the data keys every 20 seconds and the IKE keys every
+60 seconds, unless you set `--child-lifetime` or `--ike-lifetime`. `capture.py` runs just past the
+first data-key rekey, so by default a capture does not contain an IKE rekey. If the child lifetime
+is over 5 minutes, it does not wait for a rekey at all.
+
+**New traffic types:** add a function to `TRAFFIC` in `capture.py`.
+
 ## What to expect in the capture
 
 1. `IKE_SA_INIT` request and response on UDP 500, in the clear (proposals, DH key exchange, nonces).
@@ -99,7 +135,8 @@ docker compose up -d --force-recreate
 
 You may also see an extra encrypted `INFORMATIONAL` pair (`inf2` in tcpdump) after IKE_AUTH. It
 comes from MOBIKE, which tells the peer about a gateway's other addresses. Each gateway now has
-both an IPv4 and an IPv6 address, so captures made before IPv6 was added do not show it.
+both an IPv4 and an IPv6 address, so captures made before IPv6 was added do not show it. Generated configs turn MOBIKE off, unless
+you use `--mobike on`.
 
 With the `ipsec-lab` profile, IKE_AUTH shows its decrypted payloads (IDs `gw-a`/`gw-b`, AUTH,
 traffic selectors) and each ESP packet shows the inner ICMP packet between 10.1.0.1 and 10.2.0.1.

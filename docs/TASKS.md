@@ -61,8 +61,8 @@
 
 ### Week 2 (4 to 10 Jan): testbed v1
 - [x] Config generator for strongSwan variants (mode, cipher, DH group, PFS): `testbed/generate_config.py`
-- [ ] Traffic scripts: ping and web first
-- [ ] One command that captures a labelled pcap for a chosen configuration
+- [x] Traffic scripts: ping and web first (in `testbed/capture.py`)
+- [x] One command that captures a labelled pcap for a chosen configuration: `testbed/capture.py`
 
 ### Week 3 (11 to 17 Jan): first dataset runs and parser start
 - [x] Start using branches and pull requests (done early, in week 1; now required on `main`)
