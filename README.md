@@ -44,7 +44,17 @@ tests/
 - Requirements: Linux (developed in an Ubuntu VM), Docker, Git, Python
 - Setup: TODO
 - Run the testbed: TODO
-- Analyse a capture: TODO
+- Analyse a capture: the first version prints what a capture reveals, as JSON. It needs no keys:
+
+  ```sh
+  python3 -m venv .venv
+  .venv/bin/pip install -r requirements.txt
+  .venv/bin/python -m analyzer.parser capture.pcap
+  ```
+
+  Each fact is labelled verified, inferred or not determinable, and points to the packets it comes
+  from. To compare the parser with labelled lab captures, run
+  `.venv/bin/python -m analyzer.validate <dataset folder>`.
 
 ## Documentation
 
