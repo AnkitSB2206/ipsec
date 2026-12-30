@@ -14,6 +14,7 @@ import capture as cap
 import generate_config as gen
 
 WEAK = gen.PRESETS["weak"][1]
+GOOD_TIMING = {"ok": True, "largest_gap_error_ms": 4.0, "clock_drift_ms": 0.1}
 STARTED = datetime(2027, 1, 4, 9, 30, 15, tzinfo=UTC)
 
 # Lines as printed by tcpdump. The first is IKE, which must not be counted.
@@ -41,13 +42,59 @@ def test_capture_without_two_way_esp_is_refused(packets):
         cap.count_child_rekeys(packets)
 
 
+def packets_at(*times):
+    """tcpdump output (with -tt) for a ping at each of these times, answered 1 ms later."""
+    return "".join(
+        f"{t:.6f} IP 172.30.0.10 > 172.30.0.20: ESP(spi=0xc1,seq=0x1), length 120\n"
+        f"{t + 0.001:.6f} IP 172.30.0.20 > 172.30.0.10: ESP(spi=0xc2,seq=0x1), length 120\n"
+        for t in times
+    )
+
+
+def timing_of(times, clock_drift=0.0):
+    captured = cap.request_times(packets_at(*times), "172.30.0.10")
+    return cap.check_timing(captured, [0.5] * 9, 0.015, clock_drift, 5)
+
+
+STEADY = [1000 + 0.504 * n for n in range(10)]
+
+
+def test_steady_timing_is_ok():
+    assert timing_of(STEADY) == {"ok": True, "largest_gap_error_ms": 4.0, "clock_drift_ms": 0.0}
+
+
+@pytest.mark.parametrize(
+    "times",
+    [
+        [t + (1 if n > 4 else 0) for n, t in enumerate(STEADY)],  # clock jumps forward
+        [t - (1 if n > 4 else 0) for n, t in enumerate(STEADY)],  # clock jumps back
+        [1000 + 0.521 * n for n in range(10)],  # clock runs too fast
+        STEADY[:4] + STEADY[5:],  # a request is missing
+        [],
+    ],
+)
+def test_bad_timing_is_flagged(times):
+    assert timing_of(times)["ok"] is False
+
+
+def test_clock_drift_is_flagged_even_if_the_gaps_look_right():
+    assert timing_of(STEADY, clock_drift=0.004)["ok"] is True  # under 0.1 percent of 5 seconds
+    assert timing_of(STEADY, clock_drift=-0.05)["ok"] is False
+
+
+def test_one_web_request_with_many_packets_counts_once():
+    burst = [1000, 1000.01, 1000.05, 1001.05, 1001.06]
+    assert cap.request_times(packets_at(*burst), "172.30.0.10") == [1000, 1001.05]
+
+
 def test_labels_have_the_full_ground_truth():
-    labels = cap.build_labels("weak", WEAK, "icmp", STARTED, 1)
+    labels = cap.build_labels("weak", WEAK, "icmp", STARTED, 1, GOOD_TIMING)
     assert labels == {
         "config": "weak",
         "traffic": "icmp",
         "timestamp": "2027-01-04T09:30:15+00:00",
         "child_rekeys": 1,
+        "timing": GOOD_TIMING,
         "mode": "tunnel",
         "ip_version": 4,
         "pfs": False,
@@ -111,7 +158,7 @@ def fake_lab(tmp_path, monkeypatch):
 
 
 def test_successful_run_writes_labels(fake_lab, monkeypatch):
-    monkeypatch.setattr(cap, "record", lambda settings, traffic: 1)
+    monkeypatch.setattr(cap, "record", lambda settings, traffic: (1, GOOD_TIMING))
     folder = cap.capture("weak", "http")
     labels = json.loads((folder / "labels.json").read_text())
     assert (labels["config"], labels["traffic"], labels["child_rekeys"]) == ("weak", "http", 1)

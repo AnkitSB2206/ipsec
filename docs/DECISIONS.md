@@ -36,7 +36,27 @@
 | D-023 | 30 Dec 2026 | **MIT licence** for the code. The dataset licence is still open. | Short, widely understood and permissive, as the plan suggested. | None recorded | Decided |
 | D-024 | 30 Dec 2026 | **Claude Code with a Pro subscription** is the AI coding tool. Supersedes the OpenCode parts of D-017 and D-019, and the model bake-off in D-018. The Pro subscription is a paid exception to D-010 (free tools only). | One tool with project rules (`CLAUDE.md`) and permissions, and no free-model keys or limits to manage. | OpenCode with free models (D-017) | Decided |
 | D-025 | 30 Dec 2026 | **PFS leaves no trace in a capture unless the capture spans a rekey.** So PFS is config-stated only, unless a rekey is captured. Dataset captures must use short key lifetimes so that a rekey happens. | The first child SA is always created in the IKE_AUTH exchange, and its keys come from the IKE handshake, so PFS on and off look the same. The extra DH exchange only happens in a later CREATE_CHILD_SA rekey. That exchange is encrypted, so even then PFS can only be inferred (for example from message size), not read. Seen in the lab: the DH group appeared in strongSwan's status only after a rekey. | Label PFS on every capture (a model could not learn it from captures without a rekey) | Decided |
-| D-026 | 30 Dec 2026 | **Evidence for: PFS can be inferred from the size of a captured child rekey.** Findings based on it are labelled Inferred, never Verified. | Controlled lab test: two captures with the same settings, differing only in PFS (tunnel, IPv4, IKE `aes256-sha256-modp2048`, ESP `aes256gcm16`, ping). The CREATE_CHILD_SA request grew from 208 to 480 bytes and the response from 192 to 464, so 272 bytes each. IKE_SA_INIT and IKE_AUTH did not change. A batch of 8 more on/off pairs (2 modes, 2 cipher sets, 2 DH groups) gave exactly +272 bytes for `modp2048` and +80 for `ecp256` every time. That fits the extra DH data: the public key plus 16 bytes of headers. The sizes are readable without keys. **Limits:** strongSwan 5.9.14 to itself, PSK, one proposal, IPv4 and ping only. An IKE rekey uses the same message type and always contains DH data, so it must be told apart first (a child rekey is followed by new ESP SPIs). | Treat PFS as config-stated only, even with a rekey (D-025) | Decided |
+| D-026 | 30 Dec 2026 | **Evidence for: PFS can be inferred from the size of a captured child rekey.** Findings based on it are labelled Inferred, never Verified. | Controlled lab test: two captures with the same settings, differing only in PFS (tunnel, IPv4, IKE `aes256-sha256-modp2048`, ESP `aes256gcm16`, ping). The CREATE_CHILD_SA request grew from 208 to 480 bytes and the response from 192 to 464, so 272 bytes each. IKE_SA_INIT and IKE_AUTH did not change. A batch of 8 more on/off pairs (2 modes, 2 cipher sets, 2 DH groups) gave exactly +272 bytes for `modp2048` and +80 for `ecp256` every time. That fits the extra DH data: the public key plus 16 bytes of headers. The sizes are readable without keys. **Limits:** strongSwan 5.9.14 to itself, PSK, one proposal, IPv4 and ping only. An IKE rekey uses the same message type and always contains DH data, so it must be told apart first (a child rekey is followed by new ESP SPIs). All sizes: see [Evidence for D-026](#evidence-for-d-026-pfs-and-rekey-message-sizes). | Treat PFS as config-stated only, even with a rekey (D-025) | Decided |
+
+### Evidence for D-026: PFS and rekey message sizes
+
+Measured on 30 Dec 2026. Each row is a pair of captures that differ only in PFS. Sizes are the length in bytes of the CREATE_CHILD_SA request / response, as written in the unencrypted IKE header. All pairs use IPv4 and ping. Pair 1 is the controlled test, and pairs 2 to 9 are the first batch.
+
+| Pair | Mode | IKE cipher | ESP cipher | DH group | PFS off | PFS on | Difference |
+|---|---|---|---|---|---|---|---|
+| 1 | tunnel | AES-256-CBC | AES-256-GCM | modp2048 (14) | 208 / 192 | 480 / 464 | +272 / +272 |
+| 2 | tunnel | AES-256-CBC | AES-256-GCM | modp2048 (14) | 208 / 192 | 480 / 464 | +272 / +272 |
+| 3 | tunnel | AES-128-CBC | AES-128-CBC | modp2048 (14) | 208 / 208 | 480 / 480 | +272 / +272 |
+| 4 | transport | AES-256-CBC | AES-256-GCM | modp2048 (14) | 208 / 208 | 480 / 480 | +272 / +272 |
+| 5 | transport | AES-128-CBC | AES-128-CBC | modp2048 (14) | 224 / 208 | 496 / 480 | +272 / +272 |
+| 6 | tunnel | AES-256-CBC | AES-256-GCM | ecp256 (19) | 208 / 192 | 288 / 272 | +80 / +80 |
+| 7 | tunnel | AES-128-CBC | AES-128-CBC | ecp256 (19) | 208 / 208 | 288 / 288 | +80 / +80 |
+| 8 | transport | AES-256-CBC | AES-256-GCM | ecp256 (19) | 208 / 208 | 288 / 288 | +80 / +80 |
+| 9 | transport | AES-128-CBC | AES-128-CBC | ecp256 (19) | 224 / 208 | 304 / 288 | +80 / +80 |
+
+**Is PFS detectable from the sizes alone?** Yes, in all 18 captures of this lab. PFS off gave 192 to 224 bytes and PFS on gave 272 to 496, with no overlap. **These sizes are measured in our testbed only (strongSwan 5.9.14 on both ends), so a threshold taken from them may not hold for other implementations.** It is also not yet shown for several proposals at once, IPv6 or other DH groups. The gap is smallest for groups with short keys: `curve25519` should add only about 48 bytes (calculated, not measured).
+
+**Does the size also identify the DH group?** Only partly. It shows the size of the DH public key, which was enough to tell `modp2048` from `ecp256` here. Groups with equally long keys cannot be told apart, for example `modp768` and `ecp384` (96 bytes each), and encryption padding can hide small differences. Only two groups were tested, and the PFS group was always the same as the IKE group, which is readable in IKE_SA_INIT anyway.
 
 ---
 

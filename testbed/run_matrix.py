@@ -23,7 +23,8 @@ Output, in data/raw/<matrix file name>/ (git-ignored):
     run.log              what was captured, skipped or failed, and when
 
 To stop, press Ctrl+C. Run the same command again to continue: captures that already have
-labels are kept, and only missing or failed ones are made.
+labels are kept, and only missing or failed ones are made. Captures with bad timing are kept too,
+with "timing": {"ok": false} in their labels. To replace one, delete its folder and run again.
 """
 
 import argparse
@@ -138,7 +139,7 @@ def run_matrix(matrix, folder):
     log(f"START {len(todo)} of {total} captures to make, {len(invalid)} invalid combinations")
 
     started = time.monotonic()
-    failed = 0
+    failed = bad_timing = 0
     for number, (name, traffic) in enumerate(todo, 1):
         label = f"[{number}/{len(todo)}] {name} {traffic}"
         try:
@@ -152,9 +153,17 @@ def run_matrix(matrix, folder):
             raise
         else:
             write_manifest(folder)
-            log(f"OK {label}: {result.name}")
+            timing = json.loads((result / "labels.json").read_text())["timing"]
+            if timing["ok"]:
+                log(f"OK {label}: {result.name}")
+            else:
+                bad_timing += 1
+                log(f"BAD TIMING {label}: {result.name} {timing}")
     minutes = (time.monotonic() - started) / 60
-    log(f"END {len(todo) - failed} captured, {failed} failed, {minutes:.1f} minutes")
+    log(
+        f"END {len(todo) - failed} captured ({bad_timing} with bad timing), {failed} failed, "
+        f"{minutes:.1f} minutes"
+    )
     return failed
 
 
