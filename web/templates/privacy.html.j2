@@ -1,0 +1,23 @@
+{% extends "layout.html.j2" %}
+{% block title %}Privacy and contact: IPsec VPN analyzer{% endblock %}
+{% block body %}
+<h1>Privacy and contact</h1>
+<section>
+  <h2>Your capture</h2>
+  <p>It is kept in memory until the analysis ends, which takes seconds, or a few minutes on a busy server. Then it is deleted. It is never written to disk, shared, or used for anything else.</p>
+</section>
+<section>
+  <h2>Your reports</h2>
+  <p>They are kept in memory for up to {{ minutes }} minutes and are then deleted. They contain the network addresses and the name of your file. Anyone who has the address of a report can open it until then.</p>
+</section>
+<section>
+  <h2>What we record</h2>
+  <p>The app writes down when an analysis ran, the size of the file and how long it took, and why a request was refused. It does not write down your address, your file name or the result. It uses your address in memory to limit the number of requests. There are no cookies, no accounts and no tracking.</p>
+  <p>The company that hosts the app may keep its own records of visits.</p>
+</section>
+<section>
+  <h2>Contact</h2>
+  <p>To report a problem or abuse, <a href="{{ contact }}">open an issue on GitHub</a>. Issues are public, so never attach a capture or a report, and do not describe a security hole in detail there.</p>
+</section>
+<p><a href="/">Back to the start page</a></p>
+{% endblock %}

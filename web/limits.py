@@ -6,7 +6,7 @@ They belong to one server process. Do not run the app with several workers.
 import ipaddress
 import secrets
 import time
-from collections import OrderedDict, deque
+from collections import Counter, OrderedDict, deque
 
 
 class RateLimit:
@@ -39,6 +39,27 @@ def client_key(address):
     except ValueError:
         return address
     return str(ipaddress.ip_network((ip, 64), strict=False)) if ip.version == 6 else address
+
+
+class UploadSlots:
+    """Limit the uploads in progress, in total and for each client, because each needs memory."""
+
+    def __init__(self, total, per_client):
+        self.total, self.per_client = total, per_client
+        self.active = Counter()
+
+    def take(self, address):
+        client = client_key(address)
+        if self.active.total() >= self.total or self.active[client] >= self.per_client:
+            return False
+        self.active[client] += 1
+        return True
+
+    def give_back(self, address):
+        client = client_key(address)
+        self.active[client] -= 1
+        if not self.active[client]:
+            del self.active[client]
 
 
 class ReportStore:

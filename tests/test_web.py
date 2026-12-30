@@ -4,6 +4,7 @@ import asyncio
 import os
 import re
 import struct
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -18,7 +19,7 @@ import test_parser as build
 
 from web import app as web
 from web import sandbox
-from web.limits import RateLimit, ReportStore, client_key
+from web.limits import RateLimit, ReportStore, UploadSlots, client_key
 
 WEAK = [(1, 3, None), (3, 1, None), (2, 1, None), (4, 1, None)]  # 3DES, MD5, DH group 1
 
@@ -39,7 +40,7 @@ STRONG_CAPTURE = capture_bytes(build.handshake() + TRAFFIC)
 def client(tmp_path):
     (tmp_path / "weak.pcap").write_bytes(WEAK_CAPTURE)
     (tmp_path / "strong.pcap").write_bytes(STRONG_CAPTURE)
-    with TestClient(web.create_app(tmp_path)) as client:
+    with TestClient(web.create_app(tmp_path), base_url="http://localhost") as client:
         yield client
 
 
@@ -86,7 +87,7 @@ def test_sample_button_works_without_a_content_length(client):
 
 
 def test_missing_samples_are_explained(tmp_path):
-    with TestClient(web.create_app(tmp_path / "nothing")) as client:
+    with TestClient(web.create_app(tmp_path / "nothing"), base_url="http://localhost") as client:
         assert "not installed" in client.get("/").text
         assert client.post("/sample/weak").status_code == 404
 
@@ -213,6 +214,57 @@ def test_uploads_are_never_written_to_disk(client, monkeypatch):
     assert files == []
 
 
+def test_other_host_names_are_refused(client):
+    for name in ("evil.example", "localhost.evil.example", ""):
+        assert client.get("/", headers={"Host": name}).status_code == 400
+    assert client.get("/", headers={"Host": "LOCALHOST:8000"}).status_code == 200
+
+
+def test_https_is_enforced_only_behind_https(tmp_path):
+    app = web.create_app(tmp_path, allowed_hosts=("vpn.example.org",))
+    for scheme, expected in (("https", True), ("http", False)):
+        with TestClient(app, base_url=f"{scheme}://vpn.example.org") as client:
+            headers = client.get("/").headers
+            assert ("strict-transport-security" in headers) is expected
+
+
+def test_privacy_page(client):
+    html = client.get("/privacy").text
+    assert "15 minutes" in html
+    assert web.CONTACT in html
+
+
+@pytest.fixture
+def started(monkeypatch):
+    """Record how the server would be started."""
+    calls = []
+    monkeypatch.setattr(web.uvicorn, "run", lambda app, **options: calls.append(options))
+    return calls
+
+
+def test_server_is_local_and_trusts_no_proxy_by_default(started):
+    web.main([])
+    assert started[0]["host"] == "127.0.0.1"
+    assert started[0]["proxy_headers"] is False
+    assert started[0]["workers"] == 1
+
+
+def test_server_trusts_only_the_given_proxy(started):
+    web.main(["--trusted-proxy", "10.0.0.1"])
+    assert started[0]["proxy_headers"] is True
+    assert started[0]["forwarded_allow_ips"] == ["10.0.0.1"]
+    with pytest.raises(SystemExit):
+        web.main(["--trusted-proxy", "*"])
+    assert len(started) == 1
+
+
+def test_server_does_not_run_as_root(started, monkeypatch):
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    with pytest.raises(SystemExit, match="root"):
+        web.main([])
+    assert started == []
+
+
 # --- The sandbox ---
 
 
@@ -257,7 +309,8 @@ print(sorted(os.environ))
 print([name for name in os.listdir("/proc") if name.isdigit()].__len__() < 5)
 """
     root, exists, environment, few_processes = in_sandbox(code).splitlines()
-    assert root == str(["app", "dev", "home", "lib", "lib64", "proc", "tmp", "usr"])
+    python_folder = Path(sys.prefix).parts[1]  # for example "home"
+    assert root == str(sorted({"app", "dev", "lib", "lib64", "proc", "tmp", "usr", python_folder}))
     assert exists == "False False"
     assert "SECRET" not in environment
     assert few_processes == "True"
@@ -321,6 +374,26 @@ def test_rate_limit_forgets_after_the_window():
     assert limit.allow("a")
 
 
+def test_upload_slots():
+    slots = UploadSlots(total=3, per_client=2)
+    assert [slots.take("a"), slots.take("a"), slots.take("a")] == [True, True, False]
+    assert [slots.take("b"), slots.take("c")] == [True, False]
+    slots.give_back("a")
+    assert slots.take("c")
+    for client in "abc":
+        slots.give_back(client)
+    assert not slots.active
+
+
+def test_a_busy_server_says_so_and_recovers(client, monkeypatch):
+    with monkeypatch.context() as patch:
+        patch.setattr(UploadSlots, "take", lambda self, address: False)
+        assert upload(client, WEAK_CAPTURE).status_code == 503
+    for _ in range(web.UPLOADS_PER_CLIENT + 1):  # every slot is given back, also after errors
+        assert upload(client, b"no capture").status_code == 415
+    assert upload(client, WEAK_CAPTURE).status_code == 200
+
+
 def test_rate_limit_memory_is_bounded():
     limit = RateLimit(1, 60, max_clients=10)
     for number in range(100):
@@ -342,3 +415,21 @@ def test_reports_expire_and_are_bounded():
     now[0] = 900.0
     assert store.get(third) is None
     assert not store.reports
+
+
+# --- The repo ---
+
+
+def test_only_the_two_samples_are_committed():
+    files = subprocess.run(
+        ["git", "ls-files", "--cached"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout.splitlines()
+    captures = [name for name in files if name.endswith((".pcap", ".pcapng"))]
+    assert captures == ["data/samples/strong.pcap", "data/samples/weak.pcap"]
+    assert not [name for name in files if name.endswith(("ikev2_decryption_table", "esp_sa"))]
+
+
+def test_built_in_samples_give_the_expected_scores():
+    with TestClient(web.create_app(), base_url="http://localhost") as client:
+        for key, score in (("weak", 0), ("strong", 100)):
+            assert f'class="score">{score} ' in client.post(f"/sample/{key}").text

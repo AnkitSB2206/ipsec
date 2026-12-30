@@ -1,0 +1,6 @@
+# The libraries the app needs directly. After a change, see "Updating the libraries" in README.md.
+fastapi
+jinja2
+python-multipart
+scapy
+uvicorn

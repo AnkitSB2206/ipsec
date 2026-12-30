@@ -79,6 +79,8 @@
 - [x] Reports (executive and technical): `analyzer/report.py`, samples in `docs/samples/`
 - [x] Web upload and results page, running locally: `web/app.py`. Threats and defences: `docs/THREAT_MODEL.md`
 - [ ] Public deployment with built-in sample captures
+  - [x] Samples in the repo (D-037), libraries pinned (D-038), app ready for a proxy
+  - [ ] Choose a host, then finish the list in `docs/THREAT_MODEL.md`
 
 ### Later
 - [ ] One capture of more than 8 hours, for example overnight, to test the `esp-long-key-use` rule on real traffic. `capture.py` first needs an option to set the duration.
