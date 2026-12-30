@@ -37,15 +37,15 @@
   - [ ] Encryption basics: symmetric vs asymmetric, keys, hashing, why a key exchange exists
   - [ ] IPsec core: IKE vs ESP, tunnel vs transport, SA, PFS, lifetime, replay protection
   - [ ] Rewrite five glossary terms in your own words
-- [ ] **First lab:** two strongSwan containers, one IPsec tunnel, and a successful `ping` through it
+- [x] **First lab:** two strongSwan containers, one IPsec tunnel, and a successful `ping` through it
 - [ ] Capture the tunnel traffic with `tcpdump` and open it in Wireshark. Find the IKE_SA_INIT exchange, the encrypted IKE_AUTH, and the ESP packets.
 - [ ] Write down, in your own words, what you can and cannot read in the capture
 - [ ] Work through the **Verify early** checklist (section 8 of the plan):
-  - [ ] IPsec works between two containers in the VM (fallback: two VMs)
+  - [x] IPsec works between two containers in the VM (fallback: two VMs)
   - [ ] Scapy parses IKE_SA_INIT well enough (fallback: `tshark`/pyshark)
   - [ ] Which IKEv1 modes current strongSwan supports
   - [ ] A PDF library works here (fallback: browser print-to-PDF)
-  - [ ] How to export IKE and ESP keys from strongSwan for lab-only decryption
+  - [x] How to export IKE and ESP keys from strongSwan for lab-only decryption
 - [ ] CI skeleton: a lint step and a placeholder test that runs on every push
 - [ ] Take a VM snapshot once the lab works (for example `lab-v1-working`)
 
