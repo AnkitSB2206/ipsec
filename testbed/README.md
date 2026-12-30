@@ -113,6 +113,10 @@ rekey, and shuts the lab down again. Each run gets its own git-ignored folder,
 
 A folder without `labels.json` is a failed run. Do not use it.
 
+**Timing check:** each capture is compared with the traffic that was sent and with a hardware timer.
+If the VM's clock jumped or ran at the wrong speed, you get a warning and the labels say
+`"timing": {"ok": false, ...}`. Do not use the packet times of such a capture.
+
 To decrypt a capture in Wireshark:
 
 ```sh

@@ -15,9 +15,14 @@ Output, in a new folder data/raw/<config>-<traffic>-<time>/ (git-ignored):
 
 labels.json is written last, and only if everything worked. A folder without it is a failed
 run, so do not use it.
+
+Timing check: a VM clock that jumps or runs at the wrong speed spoils the packet times. So each
+capture is checked, and labels.json gets "timing": {"ok": false, ...} if something is wrong.
+Do not use the packet times of such a capture.
 """
 
 import argparse
+import itertools
 import json
 import os
 import re
@@ -38,6 +43,10 @@ CAPTURE_FILTER = "udp port 500 or udp port 4500 or esp"
 PLAIN_SECONDS = 10  # how long traffic runs when we do not wait for a rekey
 AFTER_REKEY_SECONDS = 6  # traffic after the rekey, so packets with the new keys are captured
 COMMAND_TIMEOUT = 900  # give up on a stuck command (the first image build takes minutes)
+PING_INTERVAL = 0.5  # seconds between pings
+QUIET_SECONDS = 0.2  # a packet from gw-a after this much silence starts a new request
+MAX_GAP_ERROR = 0.015  # seconds a gap between requests may differ from what was sent
+MAX_CLOCK_DRIFT = 0.001  # clock speed error allowed: 0.1 percent (a good clock has under 0.01)
 LONGEST_WAIT = 300  # do not wait for a rekey if the child lifetime is longer than this
 
 
@@ -83,14 +92,62 @@ def wait_until(check, what, seconds=20):
     raise CaptureError(f"gave up waiting for {what}")
 
 
+# --- Time ---
+
+
+def hardware_time():
+    """Seconds from a hardware timer that time sync (chrony, VMware) never adjusts."""
+    return time.clock_gettime(time.CLOCK_MONOTONIC_RAW)
+
+
+def gaps(times):
+    return [later - earlier for earlier, later in itertools.pairwise(times)]
+
+
+def request_times(packets, sender):
+    """The times at which gw-a started a request, from tcpdump's text output."""
+    times = []
+    previous = float("-inf")
+    for when, source in re.findall(r"^(\d+\.\d+) IP6? (\S+) > \S+ ESP", packets, re.MULTILINE):
+        # abs(), because a clock that jumps back must not hide a request.
+        if source == sender and abs(float(when) - previous) > QUIET_SECONDS:
+            times.append(float(when))
+        previous = float(when)
+    return times
+
+
+def check_timing(captured, sent_gaps, clock_drift, seconds):
+    """Compare the captured request times with what was sent, and the clock with the hardware.
+
+    captured: request times in the capture. sent_gaps: gaps between the requests sent.
+    clock_drift: how far the clock moved against the hardware timer during those seconds.
+    """
+    captured_gaps = gaps(captured)
+    gap_error = None  # stays None if requests are missing, or extra ones appear
+    if captured_gaps and len(captured_gaps) == len(sent_gaps):
+        gap_error = max(abs(a - b) for a, b in zip(captured_gaps, sent_gaps, strict=True))
+    return {
+        "ok": gap_error is not None
+        and gap_error <= MAX_GAP_ERROR
+        and abs(clock_drift) <= MAX_CLOCK_DRIFT * seconds,
+        "largest_gap_error_ms": None if gap_error is None else round(gap_error * 1000, 1),
+        "clock_drift_ms": round(clock_drift * 1000, 1),
+    }
+
+
 # --- Traffic types ---
 # To add one: write a function that sends traffic from gw-a to gw-b for the given number of
-# seconds, and add it to TRAFFIC.
+# seconds, and add it to TRAFFIC. It must return the gaps in seconds between the requests it
+# sent, for the timing check. Leave more than QUIET_SECONDS of silence between requests.
 
 
 def send_icmp(source, target, seconds):
     """Ping twice per second."""
-    in_gateway("gw-a", "ping", "-i", "0.5", "-w", str(seconds), "-I", source, target)
+    output = in_gateway(
+        "gw-a", "ping", "-i", str(PING_INTERVAL), "-w", str(seconds), "-I", source, target
+    )
+    sent = int(re.search(r"(\d+) packets transmitted", output)[1])
+    return [PING_INTERVAL] * (sent - 1)
 
 
 def send_http(source, target, seconds):
@@ -100,11 +157,18 @@ def send_http(source, target, seconds):
     )
     url = f"http://[{target}]/" if ":" in target else f"http://{target}/"
     fetch = ("curl", "-fsS", "--max-time", "5", "-o", "/dev/null", "--interface", source, url)
-    wait_until(lambda: in_gateway("gw-a", *fetch) == "", "the web server on gw-b")
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
+    # Test the server from gw-b itself, so that the test does not show up in the capture.
+    wait_until(
+        lambda: in_gateway("gw-b", "curl", "-fsS", "-o", "/dev/null", url) == "",
+        "gw-b's web server",
+    )
+    sent = []
+    deadline = hardware_time() + seconds
+    while hardware_time() < deadline:
+        sent.append(hardware_time())
         in_gateway("gw-a", *fetch)
         time.sleep(1)
+    return gaps(sent)
 
 
 TRAFFIC = {"icmp": send_icmp, "http": send_http}
@@ -158,7 +222,7 @@ def count_child_rekeys(packets):
     return min(len(found) for found in spis.values()) - 1
 
 
-def build_labels(config, settings, traffic, started, child_rekeys):
+def build_labels(config, settings, traffic, started, child_rekeys, timing):
     """The ground truth of one capture: the config's labels plus facts about this run."""
     labels = gen.build_labels(config, settings)
     del labels["name"]
@@ -167,6 +231,7 @@ def build_labels(config, settings, traffic, started, child_rekeys):
         "traffic": traffic,
         "timestamp": started.isoformat(timespec="seconds"),
         "child_rekeys": child_rekeys,
+        "timing": timing,
         **labels,
     }
 
@@ -184,7 +249,10 @@ def check_lab_is_free():
 
 
 def record(settings, traffic):
-    """Capture one tunnel from its first packet on. The gateways must be running."""
+    """Capture one tunnel from its first packet on. The gateways must be running.
+
+    Return the number of rekeys and the result of the timing check.
+    """
     for gateway in GATEWAYS:
         wait_until(
             lambda gateway=gateway: "lab:" in in_gateway(gateway, "swanctl", "--list-conns"),
@@ -204,16 +272,22 @@ def record(settings, traffic):
 
     seconds = traffic_seconds(settings)
     print(f"Sending {traffic} traffic for {seconds} seconds")
-    TRAFFIC[traffic](*tunnel_addresses(settings), seconds)
+    clock_start, hardware_start = time.time(), hardware_time()
+    sent_gaps = TRAFFIC[traffic](*tunnel_addresses(settings), seconds)
+    elapsed = hardware_time() - hardware_start
+    clock_drift = time.time() - clock_start - elapsed
 
     time.sleep(2)  # let tcpdump write its last packets
     in_gateway("gw-a", "pkill", "-INT", "tcpdump")
     wait_until(lambda: "tcpdump" not in in_gateway("gw-a", "ps", "-eo", "comm"), "tcpdump to stop")
 
-    rekeys = count_child_rekeys(in_gateway("gw-a", "tcpdump", "-n", "-r", "/captures/capture.pcap"))
+    packets = in_gateway("gw-a", "tcpdump", "-n", "-tt", "-r", "/captures/capture.pcap")
+    rekeys = count_child_rekeys(packets)
     if expects_rekey(settings) and rekeys < 1:
         raise CaptureError("no rekey in the capture, although the child lifetime is short")
-    return rekeys
+    sender = gen.ADDRESSES[settings.ip_version]["gw-a"]["outer"]
+    timing = check_timing(request_times(packets, sender), sent_gaps, clock_drift, elapsed)
+    return rekeys, timing
 
 
 def capture(config, traffic, raw_dir=None):
@@ -236,7 +310,7 @@ def capture(config, traffic, raw_dir=None):
         print(f"Starting the gateways with config '{config}'")
         run(*compose, "up", "-d", "--build", env=env)
         try:
-            rekeys = record(settings, traffic)
+            rekeys, timing = record(settings, traffic)
         finally:
             # The container writes as root. Hand the files to the user running this script.
             owner = f"{os.getuid()}:{os.getgid()}"
@@ -245,7 +319,7 @@ def capture(config, traffic, raw_dir=None):
         print("Shutting the lab down")
         run(*compose, "down", "--timeout", "1", env=env)
 
-    labels = build_labels(config, settings, traffic, started, rekeys)
+    labels = build_labels(config, settings, traffic, started, rekeys, timing)
     (folder / "labels.json").write_text(json.dumps(labels, indent=2) + "\n")
     return folder
 
@@ -263,6 +337,8 @@ def main(argv=None):
         sys.exit(f"Capture failed: {error}")
     labels = json.loads((folder / "labels.json").read_text())
     print(f"Done, with {labels['child_rekeys']} rekey(s) of the data keys: {folder}")
+    if not labels["timing"]["ok"]:
+        print(f"WARNING: bad timing, check the VM's clock: {labels['timing']}")
 
 
 if __name__ == "__main__":

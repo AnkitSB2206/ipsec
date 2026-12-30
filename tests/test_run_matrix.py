@@ -30,7 +30,9 @@ MATRIX = {
 def lab(tmp_path, monkeypatch):
     """Fake captures that only write labels. Names in lab.broken fail, lab.stop_at interrupts."""
 
-    fake = SimpleNamespace(folder=tmp_path / "dataset", calls=[], broken=set(), stop_at=None)
+    fake = SimpleNamespace(
+        folder=tmp_path / "dataset", calls=[], broken=set(), bad_clock=set(), stop_at=None
+    )
     numbers = itertools.count()
 
     def fake_capture(config, traffic, raw_dir):
@@ -41,7 +43,11 @@ def lab(tmp_path, monkeypatch):
         folder.mkdir()
         if config in fake.broken:
             raise cap.CaptureError("no tunnel")
-        labels = {"config": config, "traffic": traffic, "mode": config.split("-")[0]}
+        labels = {
+            "config": config,
+            "traffic": traffic,
+            "timing": {"ok": config not in fake.bad_clock},
+        }
         (folder / "labels.json").write_text(json.dumps(labels))
         return folder
 
@@ -99,6 +105,16 @@ def test_failure_is_logged_and_retried_on_the_next_run(lab):
     lab.calls.clear()
     assert rm.run_matrix(MATRIX, lab.folder) == 0
     assert lab.calls == [(broken, "icmp"), (broken, "http")]
+
+
+def test_bad_timing_is_logged_and_listed_in_the_manifest(lab):
+    name = next(iter(rm.expand(MATRIX)[0]))
+    lab.bad_clock = {name}
+    assert rm.run_matrix(MATRIX, lab.folder) == 0
+    log = (lab.folder / "run.log").read_text()
+    assert log.count("BAD TIMING") == 2
+    assert "2 with bad timing" in log
+    assert sum(not entry["timing"]["ok"] for entry in manifest(lab)) == 2
 
 
 def test_interrupted_run_resumes(lab):

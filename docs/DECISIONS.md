@@ -54,7 +54,7 @@ Measured on 30 Dec 2026. Each row is a pair of captures that differ only in PFS.
 | 8 | transport | AES-256-CBC | AES-256-GCM | ecp256 (19) | 208 / 208 | 288 / 288 | +80 / +80 |
 | 9 | transport | AES-128-CBC | AES-128-CBC | ecp256 (19) | 224 / 208 | 304 / 288 | +80 / +80 |
 
-**Is PFS detectable from the sizes alone?** Yes, in all 18 captures of this lab. PFS off gave 192 to 224 bytes and PFS on gave 272 to 496, with no overlap. This is not yet shown for other VPN software, several proposals at once, IPv6 or other DH groups. The gap is smallest for groups with short keys: `curve25519` should add only about 48 bytes (calculated, not measured).
+**Is PFS detectable from the sizes alone?** Yes, in all 18 captures of this lab. PFS off gave 192 to 224 bytes and PFS on gave 272 to 496, with no overlap. **These sizes are measured in our testbed only (strongSwan 5.9.14 on both ends), so a threshold taken from them may not hold for other implementations.** It is also not yet shown for several proposals at once, IPv6 or other DH groups. The gap is smallest for groups with short keys: `curve25519` should add only about 48 bytes (calculated, not measured).
 
 **Does the size also identify the DH group?** Only partly. It shows the size of the DH public key, which was enough to tell `modp2048` from `ecp256` here. Groups with equally long keys cannot be told apart, for example `modp768` and `ecp384` (96 bytes each), and encryption padding can hide small differences. Only two groups were tested, and the PFS group was always the same as the IKE group, which is readable in IKE_SA_INIT anyway.
 
