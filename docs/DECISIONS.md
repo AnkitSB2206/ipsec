@@ -41,6 +41,8 @@
 | D-028 | 30 Dec 2026 | **We keep Scapy** as the packet library, although it is GPL-2.0-only and our code is MIT (D-023). All Scapy calls stay in one thin module, `analyzer/packets.py`, so that it can be swapped. **Revisit if we ever distribute a Docker image or a bundled binary**, including pushing an image that contains Scapy to a public registry. | The obligations of GPL-2.0 attach to distribution. We declare Scapy as a dependency in `requirements.txt` and do not ship it. GPL-2.0 has no network-use clause (the AGPL does), so hosting the service does not trigger it. This is our reading, not legal advice. | Write our own capture and IKE reader now (more code to get wrong), or `tshark` (also GPL, and a separate program to install) | Decided |
 | D-029 | 30 Dec 2026 | **PFS is inferred only from rekey sizes inside the ranges measured in D-026** (192 to 224 bytes: off; 272 to 304 and 464 to 496: on). Any other size is "not determinable". This tightens D-027, under which the parser also answered for sizes beyond those ranges, with a confidence of 0.7. | The 0.7 was a judgement and not a measurement. A finding about missing PFS should not rest on it. The cost: the IPv6 captures of D-027 with PFS on (317 / 305 and 517 / 505 bytes) are now undecided, although "on" was correct. | Keep answering outside the ranges with a lower confidence | Decided |
 | D-030 | 30 Dec 2026 | **Score weights:** start at 100 and subtract once per finding: critical 40, high 25, medium 10, low 5, info 0. Never below 0. Rules, severities and reasoning: see [Score weights](#score-weights-for-d-030). | The weight depends only on the severity, and the severity follows the wording of the standard, so nobody has to argue about points rule by rule. | A separate weight for each rule (looks more precise than it is) | Decided |
+| D-031 | 30 Dec 2026 | **The score is always shown with its coverage:** how many of all rules could be checked (for example 13 of 15), and beside it the rules that could not, each with the reason. Coverage does not change the score. | A score of 100 with unchecked rules is weaker than a 100 where everything was checked. Example: two IPv6 lab captures without PFS score 100, because PFS cannot be determined there. | Subtract points for unchecked rules (punishes the capture, not the VPN), or treat unknown as good without saying so (misleading) | Decided |
+| D-032 | 30 Dec 2026 | **Four more rules:** DH groups 22, 23 and 24, and NULL encryption for IKE. The dataset also gets weak and long-lifetime captures. | RFC 8247 forbids or advises against all four, and before this they cost no points. The first batch scored only 90 or 100. | Leave them out, as they are rare in practice | Decided |
 
 ### Evidence for D-026: PFS and rekey message sizes
 
@@ -68,13 +70,13 @@ Measured on 30 Dec 2026. Each row is a pair of captures that differ only in PFS.
 
 | Severity | Points | When we use it | Why this many points |
 |---|---|---|---|
-| critical | 40 | The standard forbids it and says it can be broken cheaply | One such finding alone brings the score to 60 |
+| critical | 40 | The standard forbids it, and it gives no real protection or can be broken cheaply | One such finding alone brings the score to 60 |
 | high | 25 | NIST or the RFC forbids or does not approve it, or the IETF has deprecated it | Two of them halve the score |
 | medium | 10 | Still allowed, but the standard recommends something better | Several together matter, one alone does not |
 | low | 5 | Outside a recommended value, with a small effect | Visible in the score, but never decisive |
 | info | 0 | The standard accepts it. Worth knowing only | An accepted choice must not cost points |
 
-The 11 rules. Every reference was looked up in the text of the document on 30 Dec 2026.
+The 15 rules. Every reference was looked up in the text of the document on 30 Dec 2026.
 
 | Rule | Severity | What the standard says |
 |---|---|---|
@@ -82,6 +84,10 @@ The 11 rules. Every reference was looked up in the text of the document on 30 De
 | `ike-dh-group-1` | critical | RFC 8247, section 2.4: MUST NOT, can be broken within hours. SP 800-77r1, section 7.2.4.2: not NIST-approved |
 | `ike-dh-group-2` | high | RFC 8247, section 2.4: SHOULD NOT, weak against well-funded attackers. SP 800-77r1, section 7.2.4.2: not NIST-approved |
 | `ike-dh-group-5` | high | RFC 8247, section 2.4: SHOULD NOT, security margin too narrow. SP 800-77r1, section 7.2.4.2: not NIST-approved |
+| `ike-dh-group-22` | high | RFC 8247, section 2.4: "This has resulted in group 22 to be demoted to MUST NOT." Not critical, because the RFC says breaking it takes the resources of academia. SP 800-77r1, section 7.2.4.2: not NIST-approved |
+| `ike-dh-group-23` | medium | RFC 8247, section 2.4: "Groups 23 and 24 have been demoted to SHOULD NOT and are expected to be further downgraded in the near future to MUST NOT." Not high, because SP 800-131A Rev. 2, table 4, still accepts this kind of group |
+| `ike-dh-group-24` | medium | The same as for group 23 |
+| `ike-null` NULL encryption | critical | RFC 8247, section 2.1: "This was fixed and this document now lists ENCR_NULL as MUST NOT." |
 | `ike-des` | critical | RFC 8247, section 2.1: MUST NOT, provides no meaningful security |
 | `ike-3des` | high | SP 800-131A Rev. 2, section 2, table 1: encryption disallowed after 2023. RFC 8247, section 2.1, is milder (MAY) and older |
 | `ike-md5` MD5 for integrity or PRF | high | RFC 8247, sections 2.2 and 2.3: MUST NOT. SP 800-77r1, section 7.2.3: shall not be used |
@@ -94,7 +100,7 @@ Choices worth remembering:
 - **One finding per weakness, not per place.** SHA-1 as both integrity and PRF is one finding, because it is normally one setting.
 - **An inferred finding (PFS) costs the full points.** The parser only answers inside the measured ranges, where its confidence is 0.95. Decide again when ML adds findings with lower confidence.
 - **No handshake, no score.** If the IKE algorithms cannot be read (no IKE_SA_INIT in the capture, or IKEv1), the score is empty. A 100 would then only mean that we saw nothing.
-- **The score covers only what is visible.** Rules that could not be checked are listed next to it. A score of 100 does not mean the ESP cipher or the authentication is good.
+- **The score covers only what is visible.** Its coverage and the rules that could not be checked are shown next to it (D-031). A score of 100 does not mean the ESP cipher or the authentication is good.
 - **SP 800-131A Rev. 2 (March 2019) is the version we cite.** Revision 3 was only a draft when we looked.
 
 ---

@@ -14,6 +14,9 @@ A matrix file is JSON. Every combination of the listed values is captured "repea
       "traffic": ["icmp", "http"],
       "repeats": 1
     }
+Optional: "child_lifetimes": [20, 86400], the seconds until the data keys are replaced. If it is
+longer than 5 minutes, the capture is short and contains no rekey (see capture.py).
+
 Leave the DH group out of the proposals. It is added to the IKE proposal, and with PFS on also
 to the ESP proposal.
 
@@ -40,18 +43,21 @@ import capture as cap
 import generate_config as gen
 
 MATRIX_KEYS = {"modes", "proposals", "dh_groups", "pfs", "ip_versions", "traffic", "repeats"}
+DEFAULT_LIFETIME = gen.Settings.child_lifetime
 
 
 def load_matrix(path):
     """Read a matrix file and check its overall shape."""
     matrix = json.loads(Path(path).read_text())
-    if not isinstance(matrix, dict) or set(matrix) != MATRIX_KEYS:
+    if isinstance(matrix, dict):
+        matrix.setdefault("child_lifetimes", [DEFAULT_LIFETIME])
+    if not isinstance(matrix, dict) or set(matrix) != MATRIX_KEYS | {"child_lifetimes"}:
         raise ValueError(
             f"a matrix file needs exactly these keys: {', '.join(sorted(MATRIX_KEYS))}"
         )
     if type(matrix["repeats"]) is not int or matrix["repeats"] < 1:
         raise ValueError("repeats must be a whole number, 1 or more")
-    for key in MATRIX_KEYS - {"repeats"}:
+    for key in set(matrix) - {"repeats"}:
         if not isinstance(matrix[key], list) or not matrix[key]:
             raise ValueError(f"{key} must be a list with at least one value")
     for proposal in matrix["proposals"]:
@@ -59,6 +65,8 @@ def load_matrix(path):
             raise ValueError('each proposal needs "ike" and "esp"')
     if not all(isinstance(pfs, bool) for pfs in matrix["pfs"]):
         raise ValueError("pfs values must be true or false")
+    if not all(type(seconds) is int for seconds in matrix["child_lifetimes"]):
+        raise ValueError("child_lifetimes must be whole numbers of seconds")
     unknown = set(matrix["traffic"]) - set(cap.TRAFFIC)
     if unknown:
         raise ValueError(f"unknown traffic type: {', '.join(sorted(unknown))}")
@@ -68,16 +76,19 @@ def load_matrix(path):
 def expand(matrix):
     """Return ({config name: settings}, [(config name, why it is invalid)])."""
     valid, invalid = {}, []
-    for mode, ip, proposal, dh, pfs in itertools.product(
+    for mode, ip, proposal, dh, pfs, lifetime in itertools.product(
         matrix["modes"],
         matrix["ip_versions"],
         matrix["proposals"],
         matrix["dh_groups"],
         matrix["pfs"],
+        matrix.get("child_lifetimes", [DEFAULT_LIFETIME]),
     ):
         ike, esp = f"{proposal['ike']}-{dh}", proposal["esp"]
         name = f"{mode}-ipv{ip}-ike-{ike}-esp-{esp}-{'pfs' if pfs else 'nopfs'}"
-        settings = gen.Settings(mode, ike, esp, pfs, ip)
+        if lifetime != DEFAULT_LIFETIME:
+            name += f"-life{lifetime}"
+        settings = gen.Settings(mode, ike, esp, pfs, ip, child_lifetime=lifetime)
         try:
             gen.resolve(settings)
         except ValueError as error:

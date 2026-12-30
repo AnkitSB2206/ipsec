@@ -1,0 +1,13 @@
+{
+  "modes": ["tunnel"],
+  "proposals": [
+    {"ike": "aes128-sha1", "esp": "aes128-sha1"},
+    {"ike": "3des-sha1", "esp": "3des-sha1"},
+    {"ike": "3des-md5", "esp": "3des-md5"}
+  ],
+  "dh_groups": ["modp768", "modp1024", "modp1536", "modp2048"],
+  "pfs": [true, false],
+  "ip_versions": [4],
+  "traffic": ["icmp"],
+  "repeats": 1
+}

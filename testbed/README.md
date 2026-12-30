@@ -139,6 +139,12 @@ is over 5 minutes, it does not wait for a rekey at all.
 python3 run_matrix.py matrices/first-batch.json
 ```
 
+| Matrix file | What it is for |
+|---|---|
+| `first-batch.json` | 16 captures with good algorithms, with and without PFS |
+| `weak-batch.json` | 24 captures that are weak on purpose: 3DES, SHA-1, MD5 and DH groups 1, 2 and 5 |
+| `long-lifetime.json` | 2 short captures of a tunnel that keeps its keys for 24 hours. They contain no rekey, so PFS and the key lifetime cannot be checked |
+
 The matrix file lists the modes, proposals, DH groups, PFS settings, IP versions, traffic types and
 the number of `repeats`. The help text at the top of `run_matrix.py` explains the format. Allow
 about 35 seconds per capture.

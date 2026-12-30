@@ -69,6 +69,14 @@ def test_expand_makes_every_combination():
     assert settings == gen.Settings("tunnel", "aes256-sha256-modp2048", "aes256gcm16", True, 4)
 
 
+def test_lifetimes_are_optional_and_part_of_the_name():
+    configs, _ = rm.expand(MATRIX | {"pfs": [True], "child_lifetimes": [20, 86400]})
+    name = "tunnel-ipv4-ike-aes256-sha256-modp2048-esp-aes256gcm16-pfs"
+    assert configs[name].child_lifetime == 20
+    assert configs[f"{name}-life86400"].child_lifetime == 86400
+    assert len(configs) == 4
+
+
 def test_expand_separates_invalid_combinations():
     bad = {"ike": "aes256-sha256", "esp": "aes256"}  # CBC without integrity
     configs, invalid = rm.expand(MATRIX | {"proposals": [*MATRIX["proposals"], bad]})
@@ -140,6 +148,7 @@ def test_interrupted_run_resumes(lab):
         {"traffic": ["carrier-pigeon"]},
         {"proposals": ["aes256-sha256"]},
         {"typo": [1]},
+        {"child_lifetimes": ["1h"]},
     ],
 )
 def test_bad_matrix_files_are_refused(tmp_path, change):
