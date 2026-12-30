@@ -1,6 +1,6 @@
 # TASKS
 
-**Last updated:** 27 December 2026
+**Last updated:** 30 December 2026
 **Plan:** see [PROJECT_PLAN.md](PROJECT_PLAN.md) v0.4 (12 weeks: 10 build + 2 buffer, starting 28 Dec 2026)
 **How to use:** plan the week on Monday, tick items as you finish them, demo to yourself on Friday, then update this file, `PROJECT_PLAN.md` and `DECISIONS.md`. Keep only the current week in detail.
 
@@ -18,17 +18,20 @@
 **Goal:** you can show an IKE handshake and ESP packets in Wireshark and explain each part.
 
 ### Done
-- [x] Planning documents written (project plan, tasks, decisions, glossary, README). They are not in a repo yet.
+- [x] Planning documents written (project plan, tasks, decisions, glossary, README).
 - [x] Ubuntu VM running on VMware
 - [x] Docker, Git, Python, `tcpdump` and Wireshark installed
 - [x] GitHub account, Git identity configured, SSH key added
+- [x] Repo made public, with an MIT licence
+- [x] `main` protected by a GitHub ruleset: every change needs a pull request
+- [x] Claude Code set up: rules in `CLAUDE.md`, permissions in `.claude/settings.json`
 
 ### To do
 - [x] **Environment check:**
   - [x] Verify the tools: `docker run --rm hello-world` works without `sudo`, plus `git`, `python3` and `tcpdump` versions
   - [x] VMware snapshots taken (clean install, tools installed)
 - [x] **Git setup (finish):**
-  - [x] New private repository created on GitHub and cloned into the VM
+  - [x] New repository created on GitHub and cloned into the VM (private at first, now public)
   - [x] `.gitignore` added (virtual environments, caches, large captures)
   - [x] Add `README.md` and the `docs/` folder (plan, tasks, decisions, glossary) and make the first commit
   - [x] Small smoke test (for example one passing `pytest`) pushed to confirm the whole chain works
@@ -57,13 +60,13 @@
 ## Backlog (rough, in order)
 
 ### Week 2 (4 to 10 Jan): testbed v1
-- [ ] Install OpenCode, add the free-model API keys (as environment variables), turn on approval mode, write `AGENTS.md`, and run the short model bake-off (see `DECISIONS.md`)
 - [ ] Config generator for strongSwan variants (mode, cipher, DH group, PFS)
 - [ ] Traffic scripts: ping and web first
 - [ ] One command that captures a labelled pcap for a chosen configuration
 
 ### Week 3 (11 to 17 Jan): first dataset runs and parser start
-- [ ] Start using branches and pull requests; try CodeRabbit (CLI, or PR reviews if the repo is public)
+- [x] Start using branches and pull requests (done early, in week 1; now required on `main`)
+- [ ] Try CodeRabbit (PR reviews are possible now that the repo is public)
 - [ ] 10 or more labelled configurations captured
 - [ ] Start the parser: print the IKE-level fields of a capture
 
@@ -88,3 +91,4 @@ See section 8 of the plan for weeks 6 to 12.
 - 6 Dec 2026: Ubuntu VM and tools installed; Git identity and SSH key set up
 - 20 Dec 2026: schedule re-baselined to start 21 Dec (plan v0.3)
 - 27 Dec 2026: schedule re-baselined to start 28 Dec (plan v0.4)
+- 30 Dec 2026: repo public, `main` protected, MIT licence added, Claude Code replaces the OpenCode plan (D-021 to D-024)
