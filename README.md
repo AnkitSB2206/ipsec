@@ -59,7 +59,7 @@ This tool is for analysing VPNs you own or are authorised to test. It does not b
 
 ## Licence
 
-To be decided (see open decisions in the project plan).
+The code is released under the [MIT License](LICENSE). The licence for the dataset is still to be decided.
 
 ## Origin
 
