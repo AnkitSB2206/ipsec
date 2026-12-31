@@ -44,7 +44,8 @@ TEXTS = {
     "ike-dh-group-1": Text(
         "DH group 1",
         "The two ends agree on their secret keys in a way that is no longer considered safe.",
-        "Well-resourced attackers can break it, so traffic recorded today may be decrypted later.",
+        "RFC 8247 states this group can be broken within hours using cheap off-the-shelf hardware. "
+        "Traffic recorded today may be decrypted later.",
         OLD_GROUP_ACTION,
     ),
     "ike-dh-group-2": Text(
@@ -145,6 +146,7 @@ templates = jinja2.Environment(
     trim_blocks=True,
     lstrip_blocks=True,
 )
+templates.globals["verdict"] = rules.verdict
 
 
 def top_issues(tunnel):

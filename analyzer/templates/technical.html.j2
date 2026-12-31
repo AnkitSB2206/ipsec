@@ -60,5 +60,5 @@
   <dt>Packet</dt><dd>The packet number, as shown in Wireshark.</dd>
   <dt>D-025 and similar</dt><dd>An entry in docs/DECISIONS.md of this project.</dd>
 </dl>
-<footer>The score starts at 100 and loses points for each finding: {% for name, points in weights.items() %}{{ name }} {{ points }}{% if not loop.last %}, {% endif %}{% endfor %}. This report is an aid, not an audit.</footer>
+<footer>The score starts at 100 and loses points for each finding: {% for name, points in weights.items() %}{{ name }} {{ points }}{% if not loop.last %}, {% endif %}{% endfor %}. Any critical finding makes the result critical. Otherwise up to 60 is weak, 61 to 79 needs work, and 80 or more is good, but not with a high finding. "Limited evidence" means that fewer than 80% of the checks could run. This report is an aid, not an audit.</footer>
 {% endblock %}
