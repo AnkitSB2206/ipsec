@@ -41,11 +41,40 @@ def test_every_rule_and_hidden_fact_has_a_text():
     assert set(report.HIDDEN_NAMES) == set(parser.HIDDEN)
 
 
-def test_claims_are_not_stronger_than_we_want():
-    """The wording we took back in D-043 must not return."""
+def test_strong_claims_are_attributed_or_left_out():
+    """The wording we took back in D-043 must not return. The claim on group 1 is a quote (D-044)."""
     texts = [str(text) for text in report.TEXTS.values()] + [rule.title for rule in rules.RULES]
-    for claim in ("within hours", "cheap", "easily broken", "broken method", "do not trust"):
+    for claim in ("easily broken", "broken method", "do not trust"):
         assert not any(claim in text for text in texts)
+    quote = (
+        "RFC 8247 states this group can be broken within hours using cheap off-the-shelf hardware."
+    )
+    assert quote in report.TEXTS["ike-dh-group-1"].risk
+    assert [text for text in texts if "within hours" in text or "cheap" in text] == [
+        str(report.TEXTS["ike-dh-group-1"])
+    ]
+
+
+@pytest.mark.parametrize(
+    ("ids", "score", "missing", "expected"),
+    [
+        (["ike-dh-group-1"], 60, 0, "Critical"),
+        (["ike-3des", "ike-md5"], 50, 0, "Weak"),
+        (["ike-3des"], 75, 0, "Needs work"),
+        ([], 100, 3, "Good"),
+        ([], 100, 4, "Good (limited evidence)"),
+    ],
+)
+def test_both_reports_show_the_score_word(ids, score, missing, expected):
+    not_checked = [item for item in RULES if item not in ids][:missing]
+    for html in make_reports(ids, score=score, not_checked=not_checked):
+        pattern = r'class="score">(\d+) <small>out of 100</small> <span class="word \w+">([^<]+)<'
+        assert re.findall(pattern, html) == [(str(score), expected)]
+
+
+def test_critical_without_a_score_is_shown():
+    for html in make_reports(["ike-null"], score=None):
+        assert re.search(r'class="score">No score <span class="word critical">Critical<', html)
 
 
 def test_executive_report_has_score_coverage_and_top_three():

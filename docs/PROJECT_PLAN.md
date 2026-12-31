@@ -1,7 +1,7 @@
 # PROJECT_PLAN: IPsec VPN Analyzer and Security Assessment Platform
 
 **Last updated:** 31 December 2026
-**Status:** Draft v0.12 (score words and careful claims; see Changelog at the end)
+**Status:** Draft v0.13 (score words in the reports; see Changelog at the end)
 **Owner:** (your name)
 **How to use this file:** This is the master reference. Check it before starting any task. If a decision changes, edit this file and update the date above. Sections 5, 6 and 7 are deliberately short and will move to their own files later (see section 12).
 
@@ -496,6 +496,7 @@ A 6 to 7 minute story that anyone can follow. It uses built-in sample captures, 
 
 ## Changelog
 
+- **v0.13 (31 December 2026):** both reports show the score word, and the claim on DH group 1 names RFC 8247 (D-044).
 - **v0.12 (31 December 2026):** new score words, and no claim stronger than the cited standard (D-043). A page explains how to record a capture.
 - **v0.11 (31 December 2026):** new start page, and a results page beside the two reports (D-042).
 - **v0.10 (31 December 2026):** the app runs locally only for now. The public tunnel stays available as an option (D-041).

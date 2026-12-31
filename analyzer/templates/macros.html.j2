@@ -1,9 +1,10 @@
 {% macro summary(tunnel) %}
+{% set level, words = verdict(tunnel) %}
 <div class="summary">
   {% if tunnel.score is none %}
-  <div class="score">No score</div>
+  <div class="score">{% if level == "none" %}{{ words }}{% else %}No score <span class="word {{ level }}">{{ words }}</span>{% endif %}</div>
   {% else %}
-  <div class="score">{{ tunnel.score }} <small>out of 100</small></div>
+  <div class="score">{{ tunnel.score }} <small>out of 100</small> <span class="word {{ level }}">{{ words }}</span></div>
   {% endif %}
   <div>
     <p><strong>{{ tunnel.coverage.checked }} of {{ tunnel.coverage.total }} checks could run.</strong>

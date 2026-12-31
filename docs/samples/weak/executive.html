@@ -16,8 +16,11 @@
   .soft { color: var(--soft); }
   .summary { display: flex; gap: 24px; align-items: center; margin: 18px 0; padding: 14px 20px;
              background: var(--panel); border-radius: 8px; }
-  .score { font-size: 46px; font-weight: 700; line-height: 1; white-space: nowrap; }
+  .score { font-size: 46px; font-weight: 700; line-height: 1.1; display: flex; flex-wrap: wrap;
+           align-items: baseline; gap: 2px 12px; flex: 0 1 320px; }
   .score small { font-size: 17px; font-weight: 400; color: var(--soft); }
+  .word { font-size: 22px; } .word.critical, .word.weak { color: #8f1d1d; background: none; }
+  .word.work { color: #805a00; } .word.good { color: #1c6b45; }
   .item { border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; margin: 10px 0;
           break-inside: avoid; }
   .item header { display: flex; gap: 10px; align-items: baseline; margin-bottom: 4px; }
@@ -39,7 +42,8 @@
   .warning { background: #fff6e0; border: 1px solid #e3c475; border-radius: 8px; padding: 8px 14px;
              margin: 0 0 18px; }
   footer { margin-top: 24px; font-size: 13px; color: var(--soft); }
-  @media (max-width: 560px) { .summary { flex-direction: column; align-items: flex-start; } }
+  @media (max-width: 560px) { .summary { flex-direction: column; align-items: flex-start; }
+                             .score { flex-basis: auto; } }
   @page { size: A4; margin: 12mm; }
   @media print { nav { display: none; } body { padding: 0; font-size: 13px; max-width: none; }
                  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
@@ -51,7 +55,7 @@
 <h1>VPN security summary</h1>
 <p class="soft">Connection between 172.30.0.10 and 172.30.0.20. Recording: weak lab tunnel (sample). Report date: 2026-12-31.</p>
 <div class="summary">
-  <div class="score">0 <small>out of 100</small></div>
+  <div class="score">0 <small>out of 100</small> <span class="word critical">Critical</span></div>
   <div>
     <p><strong>15 of 15 checks could run.</strong>
     The score covers all of them.
@@ -63,7 +67,7 @@
 <h2>The top 3 of 4 issues and what to do</h2>
 <div class="item">
   <header><span class="tag critical">critical</span><h3>The two ends agree on their secret keys in a way that is no longer considered safe.</h3></header>
-  <p><strong>Why it matters:</strong> Well-resourced attackers can break it, so traffic recorded today may be decrypted later.</p>
+  <p><strong>Why it matters:</strong> RFC 8247 states this group can be broken within hours using cheap off-the-shelf hardware. Traffic recorded today may be decrypted later.</p>
   <p><strong>What to do:</strong> Ask the network team to choose a stronger key exchange on both ends.</p>
 </div>
 <div class="item">
