@@ -53,6 +53,7 @@
 | D-040 | 31 Dec 2026 | **One small script on the start page,** `web/upload.js`. It shows "Uploading..." and a clear message if an upload fails. All other pages, above all the reports, still run no scripts. Changes D-034. | Without it, a stuck upload looked like nothing happened. Plain HTML cannot show this. The forms still work without JavaScript. | Keep no JavaScript, and leave stuck uploads unexplained | Decided |
 | D-041 | 31 Dec 2026 | **Local only for now.** The app runs at `http://127.0.0.1:8100`, and only this computer can reach it. The public tunnel (D-039) stays available, but is optional and not used by default. | The tunnel is built and passed its security checks: the 8 checks at its start, and tests through a public address (size limit, rate limit, faked addresses, requests from other sites). **Not verified yet:** (1) the fix for uploads that got stuck in the tunnel (`--protocol http2`), (2) the phone test, including that two visitors get separate rate limits. | Use the tunnel by default before these two are tested | Decided (for now) |
 | D-042 | 31 Dec 2026 | **An analysis opens on a results page** with the score, findings, handshake timeline and what stays hidden. The two reports stay, for printing and sending. **The score gets a word and a colour:** up to 60 is weak, 61 to 79 needs work, 80 and more is good. Hatching always means encrypted or hidden. | A page can show more than a report on paper. The limits are our judgement and follow the weights in D-030: one critical finding alone gives 60, one high finding 75, two medium ones 80. The page runs no script. Nothing is loaded from elsewhere. | Restyle the executive report instead (it should stay one page for a manager), or show the score without a word (a number alone says little to a beginner) | Decided |
+| D-043 | 31 Dec 2026 | **New score words, and careful claims.** Critical if there is any critical finding. Otherwise up to 60 is Weak, 61 to 79 Needs work, 80 or more Good, and any high finding caps it at Needs work. "(limited evidence)" is added if fewer than 80% of the checks ran. **No text for users says more than the standard it cites, and it may say less.** Changes the words in D-042. | One critical finding gave a score of 60, which only read "Weak". The cap changes nothing today, because a high finding already costs 25 points, but it keeps holding if the weights change. A "Good" from few checks must not look like a "Good" from all. All 15 texts were compared with the standards again, see "Wording of the claims" below. | Change the weights or the score itself (the standards behind them did not change), or show the word only with full coverage | Decided |
 
 ### Evidence for D-026: PFS and rekey message sizes
 
@@ -102,7 +103,7 @@ The ranges failed on IPv6: with IKE `aes128-sha512`, a rekey without PFS has 272
 
 | Severity | Points | When we use it | Why this many points |
 |---|---|---|---|
-| critical | 40 | The standard forbids it, and it gives no real protection or can be broken cheaply | One such finding alone brings the score to 60 |
+| critical | 40 | The standard forbids it, and says or implies that it gives no meaningful security | One such finding alone brings the score to 60 |
 | high | 25 | NIST or the RFC forbids or does not approve it, or the IETF has deprecated it | Two of them halve the score |
 | medium | 10 | Still allowed, but the standard recommends something better | Several together matter, one alone does not |
 | low | 5 | Outside a recommended value, with a small effect | Visible in the score, but never decisive |
@@ -113,7 +114,7 @@ The 15 rules. Every reference was looked up in the text of the document on 30 De
 | Rule | Severity | What the standard says |
 |---|---|---|
 | `ike-v1` IKEv1 in use | high | RFC 9395, section 3: IKEv1 is deprecated, and systems running it should be upgraded. SP 800-77r1, section 3.9: upgrading to IKEv2 is recommended |
-| `ike-dh-group-1` | critical | RFC 8247, section 2.4: MUST NOT, can be broken within hours. SP 800-77r1, section 7.2.4.2: not NIST-approved |
+| `ike-dh-group-1` | critical | RFC 8247, section 2.4: MUST NOT, "provides no security whatsoever". SP 800-77r1, section 7.2.4.2: not NIST-approved |
 | `ike-dh-group-2` | high | RFC 8247, section 2.4: SHOULD NOT, weak against well-funded attackers. SP 800-77r1, section 7.2.4.2: not NIST-approved |
 | `ike-dh-group-5` | high | RFC 8247, section 2.4: SHOULD NOT, security margin too narrow. SP 800-77r1, section 7.2.4.2: not NIST-approved |
 | `ike-dh-group-22` | high | RFC 8247, section 2.4: "This has resulted in group 22 to be demoted to MUST NOT." Not critical, because the RFC says breaking it takes the resources of academia. SP 800-77r1, section 7.2.4.2: not NIST-approved |
@@ -134,6 +135,25 @@ Choices worth remembering:
 - **No handshake, no score.** If the IKE algorithms cannot be read (no IKE_SA_INIT in the capture, or IKEv1), the score is empty. A 100 would then only mean that we saw nothing.
 - **The score covers only what is visible.** Its coverage and the rules that could not be checked are shown next to it (D-031). A score of 100 does not mean the ESP cipher or the authentication is good.
 - **SP 800-131A Rev. 2 (March 2019) is the version we cite.** Revision 3 was only a draft when we looked.
+
+### Wording of the claims (D-043)
+
+Checked on 31 Dec 2026 against the text of RFC 8247, RFC 9395, SP 800-77r1 and SP 800-131A Rev. 2.
+
+| Rule | We said | Problem | We say now |
+|---|---|---|---|
+| `ike-dh-group-1` | Keys can be worked out within hours, with cheap hardware | RFC 8247, section 2.4, does say this ("within hours using cheap off-the-shelf hardware"). We choose to claim less, because it leaves out the large preparation such an attack needs | Well-resourced attackers can break it, so recorded traffic may be decrypted later. No longer considered safe |
+| `ike-dh-group-5` | Too weak today | The RFC only calls the safety margin too narrow | Too little safety margin. A state-level attacker may become able to break it |
+| `ike-dh-group-22` | Researchers have the means to undermine it | Unclear. The RFC says that they can make weak numbers of this size, not that this group has them | Must not be used, and numbers with a hidden weakness can be made at this size |
+| `ike-dh-group-23`, `-24` | Experts do not trust it, a flaw cannot be ruled out | The RFC says "reduced trust" | Less trusted, and no longer recommended |
+| `ike-md5` | A broken method | The known attacks are not on MD5 as IPsec uses it (HMAC) | Must no longer be used. Attacks on MD5 are known |
+| `ike-3des` | Not allowed for new traffic | SP 800-131A allows special exceptions | Not allowed for encryption since the end of 2023, apart from special exceptions |
+| `ike-v1` | Weaknesses may never be fixed | True for some products only | Some products no longer fix weaknesses |
+| `ike-sha1` | Phased out everywhere | "Everywhere" goes too far | Being phased out, and SHA-2 is stronger |
+| `pfs-missing` | Keys are derived from old ones | Not exact | Keys come from the first key exchange, instead of a fresh one |
+| `esp-long-key-use` | Used for too long | 8 hours is a recommendation | Longer than the recommended 8 hours |
+
+`ike-des`, `ike-null`, `ike-dh-group-2` and `ike-aes-128` were supported. We only made them simpler or more exact.
 
 ---
 

@@ -1,0 +1,46 @@
+{% extends "layout.html.j2" %}
+{% block title %}How to record a capture: IPsec VPN analyzer{% endblock %}
+{% block links %}<a href="/">Back to the start page</a>{% endblock %}
+{% block style %}
+  pre { margin: 6px 0 0; padding: 12px 14px; background: var(--action-tint); border-radius: 8px;
+        font: 15px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
+        -webkit-user-select: all; user-select: all; }
+  ol { margin: 0; padding-left: 24px; }
+  li { margin-bottom: 16px; padding-left: 4px; }
+{% endblock %}
+{% block body %}
+<h1>How to record a capture</h1>
+<p>Record on one of the two ends of the VPN. Start the recording <strong>before</strong> the VPN connects: the first messages show its settings, and without them there is no score.</p>
+<p class="panel notice">Only record on a network that is yours, or where the owner allows it.</p>
+<section class="panel">
+  <h2>With tcpdump (Linux)</h2>
+  <ol>
+    <li>Find the network interface. Replace the address with that of the other end of the VPN. The name after <code>dev</code> is the interface, for example <code>eth0</code>.
+      <pre>ip route get 203.0.113.5</pre></li>
+    <li>Start the recording. Replace <code>eth0</code> with your interface.
+      <pre>sudo tcpdump -i eth0 -w /tmp/vpn.pcap "udp port 500 or udp port 4500 or esp"</pre></li>
+    <li>Disconnect the VPN and connect it again. Then use it for a minute, for example with a ping to the other side.</li>
+    <li>Press Ctrl+C to stop. Upload the file <code>/tmp/vpn.pcap</code>.</li>
+  </ol>
+</section>
+<section class="panel">
+  <h2>With Wireshark (Windows, macOS, Linux)</h2>
+  <ol>
+    <li>Open Wireshark. Paste this into the field for the capture filter, above the list of interfaces.
+      <pre>udp port 500 or udp port 4500 or esp</pre></li>
+    <li>Double-click the interface with your internet connection, for example Ethernet or Wi-Fi. Do not choose the interface of the VPN itself.</li>
+    <li>Disconnect the VPN and connect it again. Then use it for a minute.</li>
+    <li>Press the red square to stop. The list should show <code>IKE_SA_INIT</code> near the top.</li>
+    <li>Choose File, then Save As. Save as pcapng or pcap, without compression, and upload the file.</li>
+  </ol>
+</section>
+<section class="panel">
+  <h2>Good to know</h2>
+  <ul>
+    <li>The filter keeps only VPN packets. Your other traffic is not recorded.</li>
+    <li>The file may be up to 20 MB, so do not copy large files through the VPN meanwhile.</li>
+    <li>If you can, record until the VPN changes its keys, often after one to eight hours. Then more checks can run.</li>
+    <li>No keys or passwords are needed. Never upload them.</li>
+  </ul>
+</section>
+{% endblock %}

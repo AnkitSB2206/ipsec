@@ -32,10 +32,16 @@
   dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 8px 0; }
   dt { color: var(--soft); } dd { margin: 0; }
   code { font: 13px/1.4 ui-monospace, "Liberation Mono", monospace; overflow-wrap: anywhere; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-bottom: 22px; padding-bottom: 10px;
+        border-bottom: 1px solid var(--line); }
+  nav a { color: #1f5673; } nav .last { margin-left: auto; }
+  nav a[aria-current] { color: var(--ink); font-weight: 600; text-decoration: none; }
+  .warning { background: #fff6e0; border: 1px solid #e3c475; border-radius: 8px; padding: 8px 14px;
+             margin: 0 0 18px; }
   footer { margin-top: 24px; font-size: 13px; color: var(--soft); }
   @media (max-width: 560px) { .summary { flex-direction: column; align-items: flex-start; } }
   @page { size: A4; margin: 12mm; }
-  @media print { body { padding: 0; font-size: 13px; max-width: none; }
+  @media print { nav { display: none; } body { padding: 0; font-size: 13px; max-width: none; }
                  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
                  .new-page { break-before: page; } }
 </style>
@@ -43,7 +49,7 @@
 <body>
 <section>
 <h1>VPN security summary</h1>
-<p class="soft">Connection between 172.30.0.10 and 172.30.0.20. Recording: weak lab tunnel (sample). Report date: 2026-12-30.</p>
+<p class="soft">Connection between 172.30.0.10 and 172.30.0.20. Recording: weak lab tunnel (sample). Report date: 2026-12-31.</p>
 <div class="summary">
   <div class="score">0 <small>out of 100</small></div>
   <div>
@@ -56,18 +62,18 @@
 
 <h2>The top 3 of 4 issues and what to do</h2>
 <div class="item">
-  <header><span class="tag critical">critical</span><h3>The two ends agree on their secret keys in a way that is easily broken.</h3></header>
-  <p><strong>Why it matters:</strong> Someone who records the traffic can work out the keys within hours, with cheap hardware.</p>
+  <header><span class="tag critical">critical</span><h3>The two ends agree on their secret keys in a way that is no longer considered safe.</h3></header>
+  <p><strong>Why it matters:</strong> Well-resourced attackers can break it, so traffic recorded today may be decrypted later.</p>
   <p><strong>What to do:</strong> Ask the network team to choose a stronger key exchange on both ends.</p>
 </div>
 <div class="item">
   <header><span class="tag high">high</span><h3>The messages that control the VPN use outdated encryption (3DES).</h3></header>
-  <p><strong>Why it matters:</strong> The US standards body NIST has not allowed it for new traffic since the end of 2023.</p>
+  <p><strong>Why it matters:</strong> The US standards body NIST has not allowed it for encryption since the end of 2023, apart from special exceptions.</p>
   <p><strong>What to do:</strong> Ask the network team to switch both ends to AES-256 encryption.</p>
 </div>
 <div class="item">
-  <header><span class="tag high">high</span><h3>The VPN checks its control messages with a broken method (MD5).</h3></header>
-  <p><strong>Why it matters:</strong> Current standards forbid it, and its known weaknesses keep growing.</p>
+  <header><span class="tag high">high</span><h3>The VPN protects its control messages with a method that must no longer be used (MD5).</h3></header>
+  <p><strong>Why it matters:</strong> Current standards forbid it. Attacks on MD5 are known, and software is dropping it.</p>
   <p><strong>What to do:</strong> Ask the network team to replace MD5 with SHA-256 on both ends.</p>
 </div>
 <h2>What this capture cannot show</h2>

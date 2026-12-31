@@ -68,7 +68,7 @@ def test_upload_gives_results_and_two_linked_reports(client):
     response = upload(client, WEAK_CAPTURE, "my capture.pcap")
     assert response.status_code == 200
     assert response.url.path.endswith("/results")
-    assert "Results for my capture.pcap" in response.text
+    assert "Results: my capture.pcap" in response.text
     assert "Score: 10 out of 100" in response.text
     assert '<a href="executive">' in response.text
     assert '<a href="technical">' in response.text
@@ -127,7 +127,7 @@ def test_findings_have_problem_fix_and_evidence(client):
         (" zero", "0", "low"),
         (" zero", "0", "info"),
     ]
-    assert '<p class="bad">Weak</p>' in html
+    assert '<p class="bad">Critical</p>' in html
 
 
 def test_checks_that_could_not_run_are_listed(client):
@@ -167,6 +167,7 @@ def test_unencrypted_setup_messages_get_no_closed_lock(client):
 def test_capture_without_handshake_has_no_score(client):
     html = results(client, TRAFFIC)
     assert 'aria-label="No score"' in html
+    assert '<p class="none">No score (limited evidence)</p>' in html
     assert "The recording may have started after the VPN connected" in html
     assert "None" not in html
 
@@ -177,17 +178,34 @@ def test_several_connections_are_listed(client):
     assert html.count('href="#connection-') == html.count('id="connection-') == 2
 
 
-@pytest.mark.parametrize(
-    ("score", "words"),
-    [(None, "No score"), (0, "Weak"), (60, "Weak"), (61, "Needs work"), (79, "Needs work"),
-     (80, "Good"), (100, "Good")],
-)  # fmt: skip
-def test_verdict(score, words):
-    assert web.verdict(score)[1] == words
+def test_reports_can_be_downloaded(client):
+    response = client.post("/sample/weak")
+    assert "Download / print report" in response.text
+    for kind, name in web.DOWNLOADS.items():
+        assert f'<a href="{kind}/download" download="{name}">' in response.text
+        file = client.get(str(response.url).replace("results", f"{kind}/download"))
+        assert file.headers["content-disposition"] == f'attachment; filename="{name}"'
+        assert "default-src 'none'" in file.headers["content-security-policy"]
+        assert "weak VPN (built-in sample)" in file.text
+        assert "href=" not in file.text  # links would lead nowhere in a saved file
+    for path in ("results/download", "other/download"):
+        assert client.get(str(response.url).replace("results", path)).status_code == 404
+
+
+def test_guide_to_recording_is_linked_from_the_start_page(client):
+    assert '<a href="/record">' in client.get("/").text
+    html = client.get("/record").text
+    capture_filter = "udp port 500 or udp port 4500 or esp"
+    assert f'-w /tmp/vpn.pcap "{capture_filter}"</pre>' in html  # tcpdump
+    assert f"<pre>{capture_filter}</pre>" in html  # Wireshark
 
 
 def test_pages_load_nothing_from_the_internet(client):
-    for html in (client.get("/").text, client.post("/sample/weak").text):
+    for html in (
+        client.get("/").text,
+        client.get("/record").text,
+        client.post("/sample/weak").text,
+    ):
         assert re.findall(r'src="([^"]*)"', html) in ([], ["/upload.js"])
         assert not re.search(r"@import|url\(|https?://", html)
 
@@ -334,7 +352,8 @@ def test_only_the_start_page_may_run_our_script(client):
     script = client.get("/upload.js")
     assert script.headers["content-type"].startswith("text/javascript")
     report = upload(client, WEAK_CAPTURE)
-    for answer in (report, client.get("/privacy"), client.get("/nothing"), script):
+    others = [client.get(path) for path in ("/privacy", "/record", "/nothing")]
+    for answer in (report, *others, script):
         assert "script-src" not in answer.headers["content-security-policy"]
         assert "<script" not in answer.text
 

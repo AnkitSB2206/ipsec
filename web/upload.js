@@ -71,8 +71,20 @@ function send(form) {
 }
 
 for (const form of document.querySelectorAll("form")) {
+  form.noValidate = true; // our own messages below are clearer, and stay on the page
   form.addEventListener("submit", (event) => {
     event.preventDefault();
+    const missing = form.querySelector(":invalid");
+    if (missing) {
+      show(
+        missing.type === "file"
+          ? "Choose a capture file first."
+          : "Tick the box first: you must be allowed to analyse this capture.",
+        true,
+      );
+      missing.focus();
+      return;
+    }
     send(form);
   });
 }

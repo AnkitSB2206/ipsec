@@ -32,6 +32,11 @@
   button.second { width: 100%; background: transparent; color: var(--action); }
   button.second:hover { background: var(--action-tint); }
   button:disabled { opacity: 0.55; cursor: default; }
+  /* It looks switched off until the box is ticked. Pressing it then says what is missing. */
+  form:has([name=allowed]:not(:checked)) button { background: transparent; color: var(--soft);
+                                                  border: 2px dashed var(--edge); cursor: not-allowed; }
+  .first { margin: 8px 0 0; }
+  form:has([name=allowed]:checked) .first { visibility: hidden; }
   .samples form { margin: 0 0 16px; }
   .samples form p { margin: 6px 0 0; }
   .progress { position: sticky; bottom: 12px; z-index: 1; margin: 0 0 20px; padding: 14px 18px;
@@ -78,6 +83,7 @@
       <label class="confirm"><input type="checkbox" name="allowed" value="yes" required>
         <span>I am allowed to analyse this capture: it is from my own network, or I have permission from its owner.</span></label>
       <button>Analyse capture</button>
+      <p class="soft first">Tick the box above first.</p>
     </form>
   </section>
   <section class="panel samples">
@@ -87,7 +93,7 @@
     {% for key, title in samples.items() %}
     <form action="/sample/{{ key }}" method="post">
       <button class="second">Try a {{ title }}</button>
-      <p class="soft">{{ {"weak": "Old encryption and an easily broken key exchange.", "strong": "Modern settings, as they should be."}[key] }}</p>
+      <p class="soft">{{ {"weak": "Outdated encryption, and a key exchange that is no longer considered safe.", "strong": "Modern settings. Our checks find no weakness."}[key] }}</p>
     </form>
     {% endfor %}
     {% else %}
@@ -107,7 +113,7 @@
 <section class="how">
   <h2>How it works</h2>
   <ol class="steps">
-    <li><h3>Record</h3><p>Record the traffic with Wireshark or tcpdump while the VPN connects. The first messages matter most.</p></li>
+    <li><h3>Record</h3><p>Record the traffic with Wireshark or tcpdump while the VPN connects. The first messages matter most. <a href="/record">How to record a capture</a></p></li>
     <li><h3>Upload</h3><p>The file is read in a sealed-off process without network access. It is never saved to disk.</p></li>
     <li><h3>Fix</h3><p>Each weak setting comes with its fix, the packets that prove it, and the standard behind it.</p></li>
   </ol>
