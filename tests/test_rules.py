@@ -186,6 +186,50 @@ def test_long_key_use_is_found_without_a_rekey():
     }
 
 
+# --- The verdict (D-043) ---
+
+
+@pytest.mark.parametrize(
+    ("score", "severities", "checked", "expected"),
+    [
+        (100, [], 15, "Good"),
+        (100, ["info"], 15, "Good"),
+        (80, ["medium", "medium"], 15, "Good"),
+        (79, ["medium"], 15, "Needs work"),
+        (61, ["medium"], 15, "Needs work"),
+        (60, ["medium"], 15, "Weak"),
+        (0, ["high"], 15, "Weak"),
+        (75, ["high"], 15, "Needs work"),
+        (95, ["high"], 15, "Needs work"),  # not possible with today's weights, but the rule holds
+        (60, ["critical"], 15, "Critical"),
+        (0, ["critical", "high"], 15, "Critical"),
+        (95, ["critical"], 15, "Critical"),
+        (100, [], 12, "Good"),  # exactly 80%
+        (100, [], 11, "Good (limited evidence)"),
+        (60, ["critical"], 11, "Critical (limited evidence)"),
+        (None, ["critical"], 12, "Critical"),
+        (None, ["high"], 3, "No score (limited evidence)"),
+    ],
+)
+def test_verdict(score, severities, checked, expected):
+    findings = [{"severity": severity} for severity in severities]
+    coverage = {"checked": checked, "total": 15}
+    tunnel = {"score": score, "coverage": coverage, "findings": findings}
+    assert rules.verdict(tunnel)[1] == expected
+
+
+@pytest.mark.parametrize(
+    ("algorithms", "expected"),
+    [
+        ({}, "Good"),
+        ({"ike_dh_group": {"id": 5}}, "Needs work"),
+        ({"ike_dh_group": {"id": 1}}, "Critical"),
+    ],
+)
+def test_verdict_of_a_whole_assessment(algorithms, expected):
+    assert rules.verdict(rules.assess_tunnel(make_tunnel(**algorithms)))[1] == expected
+
+
 def test_only_one_module_uses_scapy():
     users = [f.name for f in (ROOT / "analyzer").glob("*.py") if "import scapy" in f.read_text()
              or "from scapy" in f.read_text()]  # fmt: skip

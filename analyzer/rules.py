@@ -26,6 +26,8 @@ SCHEMA_VERSION = "0.2"
 
 WEIGHTS = {"critical": 40, "high": 25, "medium": 10, "low": 5, "info": 0}
 
+LIMITED_COVERAGE = 0.8  # below this share of checks, a verdict says "limited evidence"
+
 # Transform numbers from the IANA registry "IKEv2 Parameters"
 DES, TRIPLE_DES, NULL = 2, 3, 11
 MD5_INTEGRITY, MD5_PRF = {1, 4, 6}, {1}
@@ -174,7 +176,7 @@ RULES = [
     Rule(
         "ike-dh-group-1",
         "critical",
-        "The key exchange uses DH group 1 (768 bits), which can be broken within hours",
+        "The key exchange uses DH group 1 (768 bits), which is no longer considered safe",
         "RFC 8247, section 2.4; NIST SP 800-77r1, section 7.2.4.2",
         NEW_GROUP,
         algorithm_check(uses(1), "ike_dh_group"),
@@ -190,7 +192,7 @@ RULES = [
     Rule(
         "ike-dh-group-5",
         "high",
-        "The key exchange uses DH group 5 (1536 bits), which is too weak",
+        "The key exchange uses DH group 5 (1536 bits), whose safety margin is too small",
         "RFC 8247, section 2.4; NIST SP 800-77r1, section 7.2.4.2",
         NEW_GROUP,
         algorithm_check(uses(5), "ike_dh_group"),
@@ -206,7 +208,7 @@ RULES = [
     Rule(
         "ike-dh-group-23",
         "medium",
-        "The key exchange uses DH group 23, whose origin and design are not trusted",
+        "The key exchange uses DH group 23, which is less trusted and no longer recommended",
         GROUPS_23_24_QUOTE,
         NEW_GROUP,
         algorithm_check(uses(23), "ike_dh_group"),
@@ -214,7 +216,7 @@ RULES = [
     Rule(
         "ike-dh-group-24",
         "medium",
-        "The key exchange uses DH group 24, whose origin and design are not trusted",
+        "The key exchange uses DH group 24, which is less trusted and no longer recommended",
         GROUPS_23_24_QUOTE,
         NEW_GROUP,
         algorithm_check(uses(24), "ike_dh_group"),
@@ -230,7 +232,7 @@ RULES = [
     Rule(
         "ike-des",
         "critical",
-        "IKE is encrypted with DES, which gives no real protection",
+        "IKE is encrypted with DES, which gives no meaningful protection",
         "RFC 8247, section 2.1",
         "Use AES-256 for IKE, for example aes256gcm16 or aes256 with sha256.",
         algorithm_check(uses(DES), "ike_encryption"),
@@ -238,7 +240,7 @@ RULES = [
     Rule(
         "ike-3des",
         "high",
-        "IKE is encrypted with 3DES, which NIST no longer allows",
+        "IKE is encrypted with 3DES, which NIST has disallowed for encryption since the end of 2023",
         "NIST SP 800-131A Rev. 2, section 2, table 1",
         "Use AES-256 for IKE, for example aes256gcm16 or aes256 with sha256.",
         algorithm_check(uses(TRIPLE_DES), "ike_encryption"),
@@ -325,6 +327,25 @@ def assess_tunnel(tunnel):
         "not_checked": not_checked,
         "findings": findings,
     }
+
+
+def verdict(tunnel):
+    """Return (level, words) for a tunnel from assess_tunnel(). The reasons are in D-043."""
+    severities = {finding["severity"] for finding in tunnel["findings"]}
+    score, coverage = tunnel["score"], tunnel["coverage"]
+    if "critical" in severities:
+        level, words = "critical", "Critical"
+    elif score is None:
+        level, words = "none", "No score"
+    elif score <= 60:
+        level, words = "weak", "Weak"
+    elif score < 80 or "high" in severities:
+        level, words = "work", "Needs work"
+    else:
+        level, words = "good", "Good"
+    if coverage["checked"] < LIMITED_COVERAGE * coverage["total"]:
+        words += " (limited evidence)"
+    return level, words
 
 
 def assess(parsed):

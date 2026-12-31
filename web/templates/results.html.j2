@@ -1,6 +1,6 @@
 {% extends "layout.html.j2" %}
 {% from "icons.html.j2" import icon %}
-{% block title %}Results for {{ capture }}: IPsec VPN analyzer{% endblock %}
+{% block title %}Results: {{ capture }}{% endblock %}
 {% block width %}1080px{% endblock %}
 {% block links %}<a href="/">New analysis</a>{% endblock %}
 {% block style %}
@@ -49,6 +49,15 @@
   table { border-collapse: collapse; width: 100%; font-size: 15px; }
   th, td { padding: 7px 16px 7px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
   td.raw { font-family: var(--mono); font-size: 14px; overflow-wrap: anywhere; min-width: 7em; }
+  .menu { margin-top: 20px; border: 0; }
+  .menu summary { display: inline-block; margin: 0; padding: 11px 22px; border-radius: 8px; font-weight: 650;
+                  background: var(--action); color: var(--on-action); }
+  .menu summary::after { content: " \25BE"; } .menu[open] summary::after { content: " \25B4"; }
+  .menu summary { list-style: none; } .menu summary::-webkit-details-marker { display: none; }
+  .menu ul { margin: 12px 0; padding: 0; list-style: none; }
+  .menu li { display: flex; flex-wrap: wrap; gap: 0 18px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .menu li strong { min-width: 11.5em; }
+  .menu p { margin: 0; }
   .checks { margin: 0; padding: 0; list-style: none; }
   .checks li { padding: 12px 0; border-top: 1px solid var(--line); }
   .checks li:first-child { border-top: 0; padding-top: 0; }
@@ -102,8 +111,10 @@
 <span class="badge {{ label }}">{% if label != "not-determinable" %}{{ icon(icons[label]) }}{% endif %}<span>{% if label == "not-determinable" %}{{ icon(icons[label]) }}{% endif %}{{ label | replace("-", " ") | capitalize if label != "config-stated" else "Config-stated" }}</span></span>
 {% endmacro %}
 
-{% macro gauge(score) %}
-{% set colour, words = verdict(score) %}
+{% macro gauge(tunnel) %}
+{% set score = tunnel.score %}
+{% set level, words = verdict(tunnel) %}
+{% set colour = {"critical": "bad", "weak": "bad", "work": "mid", "good": "good", "none": "none"}[level] %}
 <div class="gauge">
   <svg viewBox="0 0 220 132" class="{{ colour }}" role="img" aria-label="{% if score is none %}No score{% else %}Score: {{ score }} out of 100{% endif %}">
     {% if score is none %}
@@ -138,8 +149,8 @@
 {% endmacro %}
 
 {% block body %}
-<h1>Results for {{ capture }}</h1>
-<p class="soft">Analysed on {{ created }}. This page is deleted {{ minutes }} minutes after the analysis. To keep a copy, save or print a report: <a href="executive">report for managers</a>, <a href="technical">technical report</a>.</p>
+<h1>Results: {{ capture }}</h1>
+<p class="soft">Analysed on {{ created }}. This page is deleted {{ minutes }} minutes after the analysis.</p>
 {% if notice %}
 <p class="panel notice">{{ notice }}</p>
 {% endif %}
@@ -148,7 +159,7 @@
   <h2 style="margin-top: 0">{{ tunnels | length }} VPN connections in this file</h2>
   <ul>
   {% for tunnel in tunnels %}
-    <li><a href="#connection-{{ loop.index }}">{{ tunnel.peers | join(" and ") }}</a>: {% if tunnel.score is none %}no score{% else %}{{ tunnel.score }} out of 100{% endif %}</li>
+    <li><a href="#connection-{{ loop.index }}">{{ tunnel.peers | join(" and ") }}</a>: {% if tunnel.score is not none %}{{ tunnel.score }} out of 100, {% endif %}{{ verdict(tunnel)[1] | lower }}</li>
   {% endfor %}
   </ul>
 </nav>
@@ -160,7 +171,7 @@
 <div class="tunnel" id="connection-{{ loop.index }}">
 <p class="peers">{{ tunnel.peers | join(" ↔ ") }}</p>
 <section class="panel top" aria-label="Score">
-  {{ gauge(tunnel.score) }}
+  {{ gauge(tunnel) }}
   <div>
     <h2>{{ tunnel.coverage.checked }} of {{ tunnel.coverage.total }} checks could run</h2>
     <div class="cells" aria-hidden="true">{% for n in range(tunnel.coverage.total) %}<span{% if n < tunnel.coverage.checked %} class="ran"{% endif %}></span>{% endfor %}</div>
@@ -179,6 +190,17 @@
       <li class="tag {{ severity }}{% if not count %} zero{% endif %}">{{ count }} {{ severity }}</li>
     {% endfor %}
     </ul>
+    {% if loop.first %}
+    <details class="menu">
+      <summary>Download / print report</summary>
+      <ul>
+      {% for kind, name in (("executive", "Report for managers"), ("technical", "Technical report")) %}
+        <li><strong>{{ name }}</strong> <a href="{{ kind }}">Open to print</a> <a href="{{ kind }}/download" download="{{ files[kind] }}">Download</a></li>
+      {% endfor %}
+      </ul>
+      <p class="soft">To print or save as PDF: open the report, then use Print in the menu of your browser.</p>
+    </details>
+    {% endif %}
   </div>
 </section>
 
@@ -307,6 +329,6 @@
   <dt>{{ badge("inferred") }}</dt><dd>A conclusion from indirect signs, with its confidence.</dd>
   <dt>{{ badge("not-determinable") }}</dt><dd>The capture does not contain enough to say.</dd>
 </dl>
-<p class="soft">Score: up to 60 is weak, 61 to 79 needs work, 80 and more is good. The result is an aid, not an audit.</p>
+<p class="soft">Score: any critical finding makes the result critical. Otherwise up to 60 is weak, 61 to 79 needs work, and 80 or more is good, but not with a high finding. "Limited evidence" means that fewer than 80% of the checks could run. The result is an aid, not an audit.</p>
 </section>
 {% endblock %}

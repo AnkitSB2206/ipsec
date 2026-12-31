@@ -41,6 +41,13 @@ def test_every_rule_and_hidden_fact_has_a_text():
     assert set(report.HIDDEN_NAMES) == set(parser.HIDDEN)
 
 
+def test_claims_are_not_stronger_than_we_want():
+    """The wording we took back in D-043 must not return."""
+    texts = [str(text) for text in report.TEXTS.values()] + [rule.title for rule in rules.RULES]
+    for claim in ("within hours", "cheap", "easily broken", "broken method", "do not trust"):
+        assert not any(claim in text for text in texts)
+
+
 def test_executive_report_has_score_coverage_and_top_three():
     ids = ["ike-dh-group-1", "ike-3des", "ike-md5", "pfs-missing", "ike-aes-128"]
     executive, _ = make_reports(ids, score=0, not_checked=["esp-long-key-use"])

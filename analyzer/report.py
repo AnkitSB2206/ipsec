@@ -33,94 +33,98 @@ class Text:
 OLD_GROUP_ACTION = "Ask the network team to choose a stronger key exchange on both ends."
 STRONG_CIPHER_ACTION = "Ask the network team to switch both ends to AES-256 encryption."
 
+# Say nothing here that is stronger than the standard named in the rule (D-043).
 TEXTS = {
     "ike-v1": Text(
         "IKEv1 in use",
         "The VPN uses an outdated protocol to set up its connections.",
-        "It was officially retired, so weaknesses found in it may never be fixed.",
+        "It is officially deprecated, and some products no longer fix weaknesses in it.",
         "Plan a move to the current version, IKEv2, on both ends.",
     ),
     "ike-dh-group-1": Text(
         "DH group 1",
-        "The two ends agree on their secret keys in a way that is easily broken.",
-        "Someone who records the traffic can work out the keys within hours, with cheap hardware.",
+        "The two ends agree on their secret keys in a way that is no longer considered safe.",
+        "Well-resourced attackers can break it, so traffic recorded today may be decrypted later.",
         OLD_GROUP_ACTION,
     ),
     "ike-dh-group-2": Text(
         "DH group 2",
         "The two ends agree on their secret keys in a way that is too weak today.",
-        "A well-funded attacker who records the traffic could work out the keys.",
+        "It is known to be weak against well-funded attackers, who could decrypt recorded traffic.",
         OLD_GROUP_ACTION,
     ),
     "ike-dh-group-5": Text(
         "DH group 5",
-        "The two ends agree on their secret keys in a way that is too weak today.",
-        "The safety margin is too small to protect against a state-level attacker.",
+        "The two ends agree on their secret keys in a way that leaves too little safety margin.",
+        "A state-level attacker may become able to break it, and then decrypt recorded traffic.",
         OLD_GROUP_ACTION,
     ),
     "ike-dh-group-22": Text(
         "DH group 22",
         "The two ends agree on their secret keys in a way that is too weak today.",
-        "The method must no longer be used, because researchers have the means to undermine it.",
+        "The standard says it must not be used. It was never published how its numbers were "
+        "chosen, and at this size, numbers with a hidden weakness can be made.",
         OLD_GROUP_ACTION,
     ),
     "ike-dh-group-23": Text(
         "DH group 23",
-        "The two ends agree on their secret keys with a method that experts do not trust.",
-        "It was never fully explained how its numbers were chosen, so a flaw cannot be ruled out.",
+        "The two ends agree on their secret keys with a method that is no longer recommended.",
+        "It was never published how its numbers were chosen, so there is less trust in it.",
         OLD_GROUP_ACTION,
     ),
     "ike-dh-group-24": Text(
         "DH group 24",
-        "The two ends agree on their secret keys with a method that experts do not trust.",
-        "It was never fully explained how its numbers were chosen, so a flaw cannot be ruled out.",
+        "The two ends agree on their secret keys with a method that is no longer recommended.",
+        "It was never published how its numbers were chosen, so there is less trust in it.",
         OLD_GROUP_ACTION,
     ),
     "ike-null": Text(
         "NULL encryption",
         "The messages that control the VPN are not encrypted at all.",
-        "Anyone who can see the traffic can read who connects and which settings are used.",
+        "Anyone who can see the traffic can read these messages. The standard forbids this.",
         STRONG_CIPHER_ACTION,
     ),
     "ike-des": Text(
         "DES encryption",
-        "The messages that control the VPN use encryption from the 1970s.",
-        "It can be broken with ordinary hardware, so it gives no real protection.",
+        "The messages that control the VPN use encryption that is no longer safe (DES).",
+        "It can be broken with ordinary hardware, so it gives no meaningful protection.",
         STRONG_CIPHER_ACTION,
     ),
     "ike-3des": Text(
         "3DES encryption",
         "The messages that control the VPN use outdated encryption (3DES).",
-        "The US standards body NIST has not allowed it for new traffic since the end of 2023.",
+        "The US standards body NIST has not allowed it for encryption since the end of 2023, "
+        "apart from special exceptions.",
         STRONG_CIPHER_ACTION,
     ),
     "ike-md5": Text(
         "MD5 for integrity or PRF",
-        "The VPN checks its control messages with a broken method (MD5).",
-        "Current standards forbid it, and its known weaknesses keep growing.",
+        "The VPN protects its control messages with a method that must no longer be used (MD5).",
+        "Current standards forbid it. Attacks on MD5 are known, and software is dropping it.",
         "Ask the network team to replace MD5 with SHA-256 on both ends.",
     ),
     "ike-sha1": Text(
         "SHA-1 for integrity or PRF",
-        "The VPN checks its control messages with an ageing method (SHA-1).",
-        "It is still allowed here, but it is being phased out everywhere.",
+        "The VPN protects its control messages with an ageing method (SHA-1).",
+        "It is still allowed here, but it is being phased out, and SHA-2 is stronger.",
         "Replace SHA-1 with SHA-256 at the next planned change.",
     ),
     "ike-aes-128": Text(
         "AES with a 128-bit key",
-        "The VPN uses the shorter of two good encryption key lengths.",
+        "The VPN uses good encryption, but not with the longest key.",
         "This is acceptable today. The longer key leaves more margin for the future.",
         "No change is needed now.",
     ),
     "pfs-missing": Text(
         "Missing PFS",
-        "New keys seem to be derived from old ones, instead of being made fresh.",
-        "If one secret leaks, more of the recorded traffic can be unlocked with it.",
+        "New keys seem to come from the first key exchange, instead of a fresh one.",
+        "If the secret of the first exchange leaks, more of the recorded traffic could be "
+        "decrypted.",
         'Ask the network team to turn on "perfect forward secrecy" on both ends.',
     ),
     "esp-long-key-use": Text(
         "Time that one key stays in use",
-        "The VPN keeps using the same keys for too long.",
+        "The VPN uses the same keys for longer than the recommended 8 hours.",
         "The longer a key is used, the more traffic is exposed if it leaks.",
         "Ask the network team to replace the keys at least every 8 hours.",
     ),

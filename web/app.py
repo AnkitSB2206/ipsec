@@ -51,6 +51,9 @@ MAGIC = {bytes.fromhex(m) for m in ("d4c3b2a1", "a1b2c3d4", "4d3cb2a1", "a1b23c4
 SAMPLES_DIR = Path(__file__).resolve().parent.parent / "data" / "samples"
 SAMPLES = {"weak": "weak VPN", "strong": "strong VPN"}
 
+# The two reports, and the names of the files when they are downloaded.
+DOWNLOADS = {"executive": "vpn-report-managers.html", "technical": "vpn-report-technical.html"}
+
 SECURITY_HEADERS = {
     # No scripts, and nothing from other sites. Styles are inside the pages.
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; "
@@ -88,18 +91,6 @@ class Refused(Exception):
 
 def page(name, status=200, **values):
     return HTMLResponse(templates.get_template(name).render(values), status)
-
-
-def verdict(score):
-    """Return (colour class, words) for a score. The limits follow the weights in D-030 (D-042).
-
-    One critical finding alone brings the score to 60, and one high finding to 75.
-    """
-    if score is None:
-        return "none", "No score"
-    if score <= 60:
-        return "bad", "Weak"
-    return ("mid", "Needs work") if score < 80 else ("good", "Good")
 
 
 def display_name(filename):
@@ -256,18 +247,22 @@ def create_app(samples_dir=SAMPLES_DIR, allowed_hosts=LOCAL_HOSTS, tunnel_host=N
         today = date.today().isoformat()
         pages = {
             kind: report.render(assessment, name, today, nav=kind, notice=notice)[f"{kind}.html"]
-            for kind in ("executive", "technical")
+            for kind in DOWNLOADS
         }
+        # The files to download have no links, because those would lead nowhere later.
+        files = report.render(assessment, name, today, notice=notice)
+        pages |= {f"{kind}/download": files[f"{kind}.html"] for kind in DOWNLOADS}
         pages["results"] = templates.get_template("results.html.j2").render(
             tunnels=assessment["tunnels"],
             capture=name,
             created=today,
             notice=notice,
             minutes=REPORT_MINUTES,
+            files=DOWNLOADS,
             texts=report.TEXTS,
             hidden=report.HIDDEN_NAMES,
             weights=rules.WEIGHTS,
-            verdict=verdict,
+            verdict=rules.verdict,
         )
         key = reports.add(pages)
         # No file names, addresses or results in the log.
@@ -292,6 +287,10 @@ def create_app(samples_dir=SAMPLES_DIR, allowed_hosts=LOCAL_HOSTS, tunnel_host=N
     async def upload_script():
         return Response(UPLOAD_SCRIPT, media_type="text/javascript")
 
+    @app.get("/record")
+    async def record():
+        return page("record.html.j2")
+
     @app.get("/privacy")
     async def privacy():
         return page(
@@ -311,7 +310,7 @@ def create_app(samples_dir=SAMPLES_DIR, allowed_hosts=LOCAL_HOSTS, tunnel_host=N
         path = samples_dir / f"{key}.pcap"
         if key not in SAMPLES or not path.is_file():
             raise HTTPException(404)
-        return await make_reports(f"A {SAMPLES[key]} (built-in sample)", path.read_bytes())
+        return await make_reports(f"{SAMPLES[key]} (built-in sample)", path.read_bytes())
 
     @app.get("/report/{key}/{kind}")
     async def show_report(key: str, kind: str):
@@ -319,6 +318,14 @@ def create_app(samples_dir=SAMPLES_DIR, allowed_hosts=LOCAL_HOSTS, tunnel_host=N
         if not found or kind not in found:
             raise HTTPException(404)
         return HTMLResponse(found[kind])
+
+    @app.get("/report/{key}/{kind}/download")
+    async def download_report(key: str, kind: str):
+        found = reports.get(key)
+        if not found or kind not in DOWNLOADS:
+            raise HTTPException(404)
+        attachment = f'attachment; filename="{DOWNLOADS[kind]}"'
+        return HTMLResponse(found[f"{kind}/download"], headers={"Content-Disposition": attachment})
 
     return app
 
