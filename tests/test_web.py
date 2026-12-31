@@ -59,20 +59,24 @@ def upload(client, data, name="test.pcap", allowed="yes", **options):
 def test_home_page_has_the_form_the_samples_and_the_notice(client):
     html = client.get("/").text
     assert 'type="file"' in html
-    assert "A weak VPN" in html
-    assert "A strong VPN" in html
+    assert "Try a weak VPN" in html
+    assert "Try a strong VPN" in html
     assert "Only use captures you are allowed to analyse" in html
 
 
-def test_upload_gives_two_linked_reports(client):
+def test_upload_gives_results_and_two_linked_reports(client):
     response = upload(client, WEAK_CAPTURE, "my capture.pcap")
     assert response.status_code == 200
-    assert "VPN security summary" in response.text
-    assert "my capture.pcap" in response.text
-    assert 'class="score">10 ' in response.text
-    assert re.search(r'<a href="technical">Technical report</a>', response.text)
+    assert response.url.path.endswith("/results")
+    assert "Results for my capture.pcap" in response.text
+    assert "Score: 10 out of 100" in response.text
+    assert '<a href="executive">' in response.text
+    assert '<a href="technical">' in response.text
 
-    technical = client.get(str(response.url).replace("executive", "technical"))
+    executive = client.get(str(response.url).replace("results", "executive"))
+    assert "VPN security summary" in executive.text
+    assert re.search(r'<a href="results">Results</a>', executive.text)
+    technical = client.get(str(response.url).replace("results", "technical"))
     assert "ike-dh-group-1" in technical.text
     assert re.search(r'<a href="executive">Executive report</a>', technical.text)
 
@@ -81,7 +85,7 @@ def test_upload_gives_two_linked_reports(client):
 def test_samples(client, key, score):
     response = client.post(f"/sample/{key}")
     assert response.status_code == 200
-    assert f'class="score">{score} ' in response.text
+    assert f"Score: {score} out of 100" in response.text
 
 
 def test_sample_button_works_without_a_content_length(client):
@@ -94,6 +98,98 @@ def test_missing_samples_are_explained(tmp_path):
     with TestClient(web.create_app(tmp_path / "nothing"), base_url="http://localhost") as client:
         assert "not installed" in client.get("/").text
         assert client.post("/sample/weak").status_code == 404
+
+
+# --- The results page ---
+
+
+def results(client, packets):
+    return upload(client, capture_bytes(packets)).text
+
+
+def test_findings_have_problem_fix_and_evidence(client):
+    html = client.post("/sample/weak").text
+    texts = web.report.TEXTS["ike-dh-group-1"]
+    for part in (
+        texts.issue,
+        texts.risk,
+        texts.action,
+        "RFC 8247, section 2.4",
+        "0000000804000001",
+    ):
+        assert part in html
+    assert html.count("<article") == html.count("<details>") == 3
+    chips = re.findall(r'<li class="tag (?:\w+)( zero)?">(\d) (\w+)</li>', html)
+    assert chips == [
+        ("", "1", "critical"),
+        ("", "2", "high"),
+        (" zero", "0", "medium"),
+        (" zero", "0", "low"),
+        (" zero", "0", "info"),
+    ]
+    assert '<p class="bad">Weak</p>' in html
+
+
+def test_checks_that_could_not_run_are_listed(client):
+    html = client.post("/sample/strong").text  # the test capture has no rekey
+    assert "13 of 15 checks could run" in html
+    assert "nothing about the 2 that could not" in html
+    assert "Without one, PFS leaves no trace" in html
+    assert "Whether keys are made fresh" in html
+
+
+def test_timeline_says_which_steps_are_encrypted(client):
+    pattern = r'<li class="(\w+)">\s*<div class="node">.*?<h3>(.*?)</h3>'
+    rekey = [*build.data(5, 9, 3000, 4000), *build.rekey(4.9, 196, 180)]
+    html = results(client, [*build.handshake(), *TRAFFIC, *rekey])
+    assert re.findall(pattern, html, re.DOTALL) == [
+        ("readable", "Agree on settings"),
+        ("locked", "Prove who they are"),
+        ("locked", "Send data"),
+        ("locked", "Change the keys"),
+    ]
+    html = results(client, build.handshake()[:2])
+    assert re.findall(pattern, html, re.DOTALL) == [
+        ("readable", "Agree on settings"),
+        ("missing", "Prove who they are"),
+        ("missing", "Send data"),
+    ]
+
+
+def test_unencrypted_setup_messages_get_no_closed_lock(client):
+    null = [(1, 11, None), *WEAK[1:]]
+    html = results(client, build.handshake([null], null))
+    assert "the setup messages of this VPN are not encrypted" in html
+    assert '<p class="state">Not encrypted</p>' in html
+    assert '<p class="state">Encrypted</p>' not in html
+
+
+def test_capture_without_handshake_has_no_score(client):
+    html = results(client, TRAFFIC)
+    assert 'aria-label="No score"' in html
+    assert "The recording may have started after the VPN connected" in html
+    assert "None" not in html
+
+
+def test_several_connections_are_listed(client):
+    html = results(client, [*TRAFFIC, (1, build.esp("10.0.0.9", build.B, 77, 1))])
+    assert "2 VPN connections in this file" in html
+    assert html.count('href="#connection-') == html.count('id="connection-') == 2
+
+
+@pytest.mark.parametrize(
+    ("score", "words"),
+    [(None, "No score"), (0, "Weak"), (60, "Weak"), (61, "Needs work"), (79, "Needs work"),
+     (80, "Good"), (100, "Good")],
+)  # fmt: skip
+def test_verdict(score, words):
+    assert web.verdict(score)[1] == words
+
+
+def test_pages_load_nothing_from_the_internet(client):
+    for html in (client.get("/").text, client.post("/sample/weak").text):
+        assert re.findall(r'src="([^"]*)"', html) in ([], ["/upload.js"])
+        assert not re.search(r"@import|url\(|https?://", html)
 
 
 # --- Bad files ---
@@ -622,4 +718,4 @@ def test_only_the_two_samples_are_committed():
 def test_built_in_samples_give_the_expected_scores():
     with TestClient(web.create_app(), base_url="http://localhost") as client:
         for key, score in (("weak", 0), ("strong", 100)):
-            assert f'class="score">{score} ' in client.post(f"/sample/{key}").text
+            assert f"Score: {score} out of 100" in client.post(f"/sample/{key}").text

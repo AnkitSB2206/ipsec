@@ -78,6 +78,7 @@
 ### Week 5 (25 to 31 Jan): MVP
 - [x] Reports (executive and technical): `analyzer/report.py`, samples in `docs/samples/`
 - [x] Web upload and results page, running locally: `web/app.py`. Threats and defences: `docs/THREAT_MODEL.md`
+  - [x] New design: start page with drop zone, results page with score, findings and timeline (D-042). Space is left for the config file upload
 - [ ] Public access with built-in sample captures, interim: Cloudflare quick tunnel from the VM, `web/start-public.sh` (D-039). Built, but optional: the app runs locally for now (D-041)
   - [x] Samples in the repo (D-037), libraries pinned (D-038), app ready for a proxy
   - [x] Tunnel script, separate user `ipsec-web`, security checks passed

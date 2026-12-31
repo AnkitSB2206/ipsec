@@ -20,7 +20,7 @@ flowchart LR
   end
   W -- capture, by pipe --> P
   P -- findings as JSON --> W
-  W -- two reports, 15 minutes in memory --> T
+  W -- results page and two reports, 15 minutes in memory --> T
 ```
 
 There are two borders where we trust nothing that comes across: from the browser to the web app, and from the sandbox back to the web app.
@@ -76,7 +76,7 @@ STRIDE is a checklist of six kinds of attack. "Tested" means that an automated t
 | Attack | Defence | Status |
 |---|---|---|
 | A crafted capture takes over the parser | It runs in a sandbox (bubblewrap): no network, no user files, read-only system, no privileges, a new process for each upload | Tested |
-| A capture or file name smuggles HTML or scripts into a report | Everything is escaped by the templates, and the browser is told to run no scripts in reports (Content-Security-Policy). Only the start page runs a script, our own `web/upload.js`. It shows server messages as plain text | Tested |
+| A capture or file name smuggles HTML or scripts into a report | Everything is escaped by the templates, and the browser is told to run no scripts in reports (Content-Security-Policy). Only the start page runs a script, our own `web/upload.js`. It shows server messages and file names as plain text | Tested |
 | A taken-over parser sends back harmful output | Only JSON of at most 256 kB is accepted, and it is escaped like any other text. It could still contain false findings, but only for that one upload | Partly tested |
 | Someone changes a library we depend on | Every library has a fixed version and checksum, so a changed file is not installed. GitHub checks them every week for known holes | Checked by pip and `audit.yml` |
 

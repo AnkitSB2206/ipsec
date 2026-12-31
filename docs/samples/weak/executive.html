@@ -58,7 +58,7 @@
 <div class="item">
   <header><span class="tag critical">critical</span><h3>The two ends agree on their secret keys in a way that is easily broken.</h3></header>
   <p><strong>Why it matters:</strong> Someone who records the traffic can work out the keys within hours, with cheap hardware.</p>
-  <p><strong>What to do:</strong> Ask the network team to choose a stronger key exchange on both ends. The technical report names the setting.</p>
+  <p><strong>What to do:</strong> Ask the network team to choose a stronger key exchange on both ends.</p>
 </div>
 <div class="item">
   <header><span class="tag high">high</span><h3>The messages that control the VPN use outdated encryption (3DES).</h3></header>
@@ -72,7 +72,7 @@
 </div>
 <h2>What this capture cannot show</h2>
 <p>The report is based on a recording of network traffic, without any keys. Most of a VPN connection is encrypted, so the recording hides <strong>how the data itself is encrypted</strong> (the ESP cipher), <strong>which mode</strong> the VPN uses, and <strong>who the two sides say they are</strong>. Ask the network team to check these in the VPN settings.</p>
-<footer>The technical report has the evidence for every issue. This report is an aid, not an audit.</footer>
+<footer>The technical report has the evidence and the exact setting for every issue. This report is an aid, not an audit.</footer>
 </section>
 </body>
 </html>

@@ -1,4 +1,4 @@
-// Shows on the start page what happens after a button is pressed, so that it never just sits there.
+// For the start page: the drop zone, and what happens after a button is pressed.
 // Only the start page loads this. Without JavaScript the forms still work, but without messages.
 "use strict";
 
@@ -77,8 +77,45 @@ for (const form of document.querySelectorAll("form")) {
   });
 }
 
+// The drop zone: show the name of the chosen file. The file field covers the zone, so clicking and the
+// keyboard work without any code here.
+const zone = document.getElementById("zone");
+const field = document.getElementById("capture");
+const chosen = document.getElementById("chosen");
+const invitation = chosen.textContent;
+
+function showChosen() {
+  const file = field.files[0];
+  const size = file && (file.size < 1e6 ? "less than 1 MB" : `${Math.round(file.size / 1e6)} MB`);
+  chosen.textContent = file ? `${file.name} (${size})` : invitation;
+  zone.classList.toggle("chosen", Boolean(file));
+}
+
+zone.classList.add("ready");
+field.addEventListener("change", showChosen);
+
+// A file dropped beside the zone would otherwise replace this page.
+window.addEventListener("dragover", (event) => {
+  event.preventDefault();
+  zone.classList.toggle("over", zone.contains(event.target));
+});
+window.addEventListener("dragleave", () => zone.classList.remove("over"));
+window.addEventListener("drop", (event) => {
+  event.preventDefault();
+  zone.classList.remove("over");
+  if (!zone.contains(event.target) || buttons[0].disabled) return; // disabled: already sending
+  if (event.dataTransfer.files.length !== 1) {
+    show("Drop one capture file at a time.", true);
+    return;
+  }
+  field.files = event.dataTransfer.files;
+  show("");
+  showChosen();
+});
+
 // Coming back with the back button: start fresh.
 window.addEventListener("pageshow", () => {
   for (const button of buttons) button.disabled = false;
   show("");
+  showChosen();
 });

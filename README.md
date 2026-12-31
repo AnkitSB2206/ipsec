@@ -85,8 +85,8 @@ Start it:
 .venv/bin/python -m web.app
 ```
 
-Then open <http://127.0.0.1:8100>. Upload a capture, or press one of the two sample buttons. Press
-Ctrl+C in the terminal to stop the app. If another program already uses the port, add for example
+Then open <http://127.0.0.1:8100>. Upload a capture, or press one of the two sample buttons. You get
+a results page, with links to the two reports. Press Ctrl+C in the terminal to stop the app. If another program already uses the port, add for example
 `--port 8200`.
 
 The samples are lab captures in `data/samples/`, the only captures in this repo (D-037). Security:
