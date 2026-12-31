@@ -13,8 +13,16 @@
 <section>
   <h2>What we record</h2>
   <p>The app writes down when an analysis ran, the size of the file and how long it took, and why a request was refused. It does not write down your address, your file name or the result. It uses your address in memory to limit the number of requests. There are no cookies, no accounts and no tracking.</p>
+{% if not through_cloudflare %}
   <p>The company that hosts the app may keep its own records of visits.</p>
+{% endif %}
 </section>
+{% if through_cloudflare %}
+<section>
+  <h2>Cloudflare</h2>
+  <p>You reach this app through a tunnel of the company Cloudflare. Everything passes through its computers: your address, your upload and your reports. The connection is encrypted on the way to Cloudflare and from there to us, but Cloudflare itself could read it, and may keep its own records of visits. Do not upload a capture if that is a problem.</p>
+</section>
+{% endif %}
 <section>
   <h2>Contact</h2>
   <p>To report a problem or abuse, <a href="{{ contact }}">open an issue on GitHub</a>. Issues are public, so never attach a capture or a report, and do not describe a security hole in detail there.</p>

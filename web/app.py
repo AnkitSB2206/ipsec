@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """The web app: upload a capture, get the two reports.
 
-Run it from the repo root, then open http://127.0.0.1:8000 in a browser:
+Run it from the repo root, then open http://127.0.0.1:8100 in a browser:
     .venv/bin/python -m web.app
 
-Without options, only this computer can reach it. The options are for a server, behind a proxy that
-provides HTTPS. Before it goes online, see "Before the public launch" in docs/THREAT_MODEL.md.
+Without options, only this computer can reach it. This is the normal way to use it (D-041). To put it
+online for a while, use web/start-public.sh. The other options are for a server, behind a proxy that provides HTTPS. See
+docs/THREAT_MODEL.md first.
 """
 
 import argparse
 import asyncio
+import ipaddress
 import logging
 import os
 import sys
@@ -21,7 +23,7 @@ from pathlib import Path
 import jinja2
 import uvicorn
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from starlette.exceptions import HTTPException
 from starlette.formparsers import MultiPartParser
 
@@ -50,13 +52,19 @@ SAMPLES_DIR = Path(__file__).resolve().parent.parent / "data" / "samples"
 SAMPLES = {"weak": "A weak VPN", "strong": "A strong VPN"}
 
 SECURITY_HEADERS = {
-    # No scripts at all, and nothing from other sites. Styles are inside the pages.
+    # No scripts, and nothing from other sites. Styles are inside the pages.
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; "
     "form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "Cache-Control": "no-store",
 }
+
+# Only the start page may run a script, our own. It shows the progress of an upload.
+HOME_POLICY = (
+    SECURITY_HEADERS["Content-Security-Policy"] + "; script-src 'self'; connect-src 'self'"
+)
+UPLOAD_SCRIPT = (Path(__file__).resolve().parent / "upload.js").read_text()
 
 log = logging.getLogger("web")
 MultiPartParser.spool_max_size = MAX_BODY  # keep uploads in memory, never in a temporary file
@@ -108,8 +116,31 @@ async def read_upload(request):
     return display_name(name), data
 
 
-def create_app(samples_dir=SAMPLES_DIR, allowed_hosts=LOCAL_HOSTS):
-    """allowed_hosts: the names under which visitors may reach the app."""
+def host_name(request):
+    """The name under which the visitor reached the app, without the port."""
+    return request.headers.get("host", "").rsplit(":", 1)[0].lower()
+
+
+def visitor(request, tunnel_host):
+    """The visitor's address.
+
+    Everything from the tunnel comes from this computer, so there we use the address that Cloudflare
+    adds. Nobody else is believed, because anyone can send this header.
+    """
+    address = request.client.host if request.client else "unknown"
+    if tunnel_host and address == "127.0.0.1" and host_name(request) == tunnel_host:
+        with suppress(ValueError):
+            return str(ipaddress.ip_address(request.headers.get("cf-connecting-ip", "")))
+    return address
+
+
+def create_app(samples_dir=SAMPLES_DIR, allowed_hosts=LOCAL_HOSTS, tunnel_host=None):
+    """allowed_hosts: the names under which visitors may reach the app.
+
+    tunnel_host: the public name of our Cloudflare tunnel, which is then allowed too.
+    """
+    if tunnel_host:
+        allowed_hosts = (*allowed_hosts, tunnel_host)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -144,10 +175,10 @@ def create_app(samples_dir=SAMPLES_DIR, allowed_hosts=LOCAL_HOSTS):
     @app.middleware("http")
     async def guard(request, call_next):
         """Check every request before anything else looks at it."""
-        client = request.client.host if request.client else "unknown"
+        client = visitor(request, tunnel_host)
         length = request.headers.get("content-length", "0")
         # Another name means a wrong address, or a website that points its own name at this app.
-        if request.headers.get("host", "").rsplit(":", 1)[0].lower() not in allowed_hosts:
+        if host_name(request) not in allowed_hosts:
             response = await refuse(request, 400, "This address is not known here.")
         elif not any_request.allow(client):
             response = await refuse(request, 429, "Too many requests. Wait a minute.")
@@ -168,8 +199,12 @@ def create_app(samples_dir=SAMPLES_DIR, allowed_hosts=LOCAL_HOSTS):
                 response = await call_next(request)
             finally:
                 uploads.give_back(client)
-        response.headers.update(SECURITY_HEADERS)
-        if request.url.scheme == "https":
+        for name, value in SECURITY_HEADERS.items():
+            response.headers.setdefault(name, value)
+        through_tunnel = tunnel_host and host_name(request) == tunnel_host
+        if request.url.scheme == "https" or (
+            through_tunnel and request.headers.get("x-forwarded-proto") == "https"
+        ):
             response.headers["Strict-Transport-Security"] = "max-age=31536000"
         return response
 
@@ -223,11 +258,27 @@ def create_app(samples_dir=SAMPLES_DIR, allowed_hosts=LOCAL_HOSTS):
         samples = {
             key: title for key, title in SAMPLES.items() if (samples_dir / f"{key}.pcap").is_file()
         }
-        return page("home.html.j2", samples=samples, minutes=REPORT_MINUTES)
+        response = page(
+            "home.html.j2",
+            samples=samples,
+            minutes=REPORT_MINUTES,
+            through_cloudflare=bool(tunnel_host),
+        )
+        response.headers["Content-Security-Policy"] = HOME_POLICY
+        return response
+
+    @app.get("/upload.js")
+    async def upload_script():
+        return Response(UPLOAD_SCRIPT, media_type="text/javascript")
 
     @app.get("/privacy")
     async def privacy():
-        return page("privacy.html.j2", minutes=REPORT_MINUTES, contact=CONTACT)
+        return page(
+            "privacy.html.j2",
+            minutes=REPORT_MINUTES,
+            contact=CONTACT,
+            through_cloudflare=bool(tunnel_host),
+        )
 
     @app.post("/analyse")
     async def analyse(request: Request):
@@ -253,7 +304,7 @@ def create_app(samples_dir=SAMPLES_DIR, allowed_hosts=LOCAL_HOSTS):
 
 def main(argv=None):
     arguments = argparse.ArgumentParser(description="Run the web app.")
-    arguments.add_argument("--port", type=int, default=8000)
+    arguments.add_argument("--port", type=int, default=8100)
     arguments.add_argument(
         "--host", default="127.0.0.1", help="address to listen on (default: this computer only)"
     )
@@ -271,6 +322,12 @@ def main(argv=None):
         metavar="ADDRESS",
         help="address or network of the proxy that tells us the visitor's address",
     )
+    arguments.add_argument(
+        "--tunnel-host",
+        type=str.lower,
+        metavar="NAME",
+        help="public name of a Cloudflare tunnel on this computer (web/start-public.sh sets it)",
+    )
     args = arguments.parse_args(argv)
     if os.geteuid() == 0:
         sys.exit("Do not run the app as root. Use a normal user without special rights.")
@@ -280,7 +337,10 @@ def main(argv=None):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s")
     print(f"Open http://{args.host}:{args.port} in a browser. Press Ctrl+C to stop.")
     uvicorn.run(
-        create_app(allowed_hosts=(*LOCAL_HOSTS, *(name.lower() for name in args.allowed_host))),
+        create_app(
+            allowed_hosts=(*LOCAL_HOSTS, *(name.lower() for name in args.allowed_host)),
+            tunnel_host=args.tunnel_host,
+        ),
         host=args.host,
         port=args.port,
         limit_concurrency=32,  # connections at the same time
