@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The web app: upload a capture, get the two reports.
+"""The web app: upload a capture, get a results page and two reports.
 
 Run it from the repo root, then open http://127.0.0.1:8100 in a browser:
     .venv/bin/python -m web.app
@@ -27,7 +27,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from starlette.exceptions import HTTPException
 from starlette.formparsers import MultiPartParser
 
-from analyzer import report
+from analyzer import report, rules
 from web import sandbox
 from web.limits import RateLimit, ReportStore, UploadSlots
 
@@ -49,7 +49,7 @@ MAGIC = {bytes.fromhex(m) for m in ("d4c3b2a1", "a1b2c3d4", "4d3cb2a1", "a1b23c4
 
 # The only two captures in the repo (D-037).
 SAMPLES_DIR = Path(__file__).resolve().parent.parent / "data" / "samples"
-SAMPLES = {"weak": "A weak VPN", "strong": "A strong VPN"}
+SAMPLES = {"weak": "weak VPN", "strong": "strong VPN"}
 
 SECURITY_HEADERS = {
     # No scripts, and nothing from other sites. Styles are inside the pages.
@@ -88,6 +88,18 @@ class Refused(Exception):
 
 def page(name, status=200, **values):
     return HTMLResponse(templates.get_template(name).render(values), status)
+
+
+def verdict(score):
+    """Return (colour class, words) for a score. The limits follow the weights in D-030 (D-042).
+
+    One critical finding alone brings the score to 60, and one high finding to 75.
+    """
+    if score is None:
+        return "none", "No score"
+    if score <= 60:
+        return "bad", "Weak"
+    return ("mid", "Needs work") if score < 80 else ("good", "Good")
 
 
 def display_name(filename):
@@ -241,17 +253,26 @@ def create_app(samples_dir=SAMPLES_DIR, allowed_hosts=LOCAL_HOSTS, tunnel_host=N
                 "Part of this file is damaged or missing. The report covers only the packets that "
                 "could be read."
             )
-        key = reports.add(
-            {
-                kind: report.render(
-                    assessment, name, date.today().isoformat(), nav=kind, notice=notice
-                )[f"{kind}.html"]
-                for kind in ("executive", "technical")
-            }
+        today = date.today().isoformat()
+        pages = {
+            kind: report.render(assessment, name, today, nav=kind, notice=notice)[f"{kind}.html"]
+            for kind in ("executive", "technical")
+        }
+        pages["results"] = templates.get_template("results.html.j2").render(
+            tunnels=assessment["tunnels"],
+            capture=name,
+            created=today,
+            notice=notice,
+            minutes=REPORT_MINUTES,
+            texts=report.TEXTS,
+            hidden=report.HIDDEN_NAMES,
+            weights=rules.WEIGHTS,
+            verdict=verdict,
         )
+        key = reports.add(pages)
         # No file names, addresses or results in the log.
         log.info("analysed %d bytes in %.1f seconds", size, time.monotonic() - started)
-        return RedirectResponse(f"/report/{key}/executive", 303)
+        return RedirectResponse(f"/report/{key}/results", 303)
 
     @app.get("/")
     async def home():
@@ -290,7 +311,7 @@ def create_app(samples_dir=SAMPLES_DIR, allowed_hosts=LOCAL_HOSTS, tunnel_host=N
         path = samples_dir / f"{key}.pcap"
         if key not in SAMPLES or not path.is_file():
             raise HTTPException(404)
-        return await make_reports(f"{SAMPLES[key]} (built-in sample)", path.read_bytes())
+        return await make_reports(f"A {SAMPLES[key]} (built-in sample)", path.read_bytes())
 
     @app.get("/report/{key}/{kind}")
     async def show_report(key: str, kind: str):

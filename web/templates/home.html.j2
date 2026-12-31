@@ -1,32 +1,102 @@
 {% extends "layout.html.j2" %}
+{% from "icons.html.j2" import icon %}
+{% block width %}1080px{% endblock %}
+{% block style %}
+  .intro { margin: 12px 0 28px; }
+  .intro h1 { font-size: clamp(34px, 6vw, 54px); letter-spacing: -0.035em; line-height: 1.05; }
+  .intro p { font-size: 19px; color: var(--soft); max-width: 40em; margin: 0; }
+  .start { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: 20px;
+           align-items: start; margin-bottom: 20px; }
+  .start .panel { margin: 0; }
+  .field { display: block; font-weight: 600; margin-bottom: 8px; }
+  /* The real file field lies over the whole zone, so the keyboard and a dropped file just work. */
+  .zone { position: relative; display: grid; justify-items: center; gap: 4px; padding: 30px 16px;
+          text-align: center; background: var(--action-tint); border: 2px dashed var(--action);
+          border-radius: 10px; }
+  .zone .icon { width: 34px; height: 34px; color: var(--action); }
+  .zone strong { font-size: 18px; overflow-wrap: anywhere; }
+  .zone input { font: inherit; max-width: 100%; margin-top: 8px; }
+  .zone.ready input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0;
+                      cursor: pointer; }
+  .zone.over, .zone.chosen { border-style: solid; }
+  .zone.over { outline: 3px solid var(--action); outline-offset: 2px; }
+  .zone:focus-within { outline: 3px solid var(--action); outline-offset: 3px; }
+  .later { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px;
+           margin: 12px 0 0; padding: 12px 16px; border: 1px dashed var(--edge); border-radius: 10px;
+           color: var(--soft); font-size: 15px; }
+  .confirm { display: flex; gap: 12px; align-items: flex-start; margin: 18px 0; }
+  .confirm input { flex: none; width: 20px; height: 20px; margin: 3px 0 0; accent-color: var(--action); }
+  button { font: inherit; font-weight: 650; min-height: 46px; padding: 10px 22px; border-radius: 8px;
+           cursor: pointer; border: 2px solid var(--action); background: var(--action);
+           color: var(--on-action); }
+  button.second { width: 100%; background: transparent; color: var(--action); }
+  button.second:hover { background: var(--action-tint); }
+  button:disabled { opacity: 0.55; cursor: default; }
+  .samples form { margin: 0 0 16px; }
+  .samples form p { margin: 6px 0 0; }
+  .progress { position: sticky; bottom: 12px; z-index: 1; margin: 0 0 20px; padding: 14px 18px;
+              border-radius: 10px; background: var(--action-tint); border: 2px solid var(--action);
+              font-weight: 600; }
+  .progress.error { background: var(--error); border-color: var(--error-line); }
+  .progress[hidden] { display: none; }
+  .steps { list-style: none; counter-reset: step; display: grid; gap: 24px; margin: 16px 0 40px;
+           padding: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .steps li { counter-increment: step; border-top: 2px solid var(--ink); padding-top: 12px; }
+  .steps h3::before { content: counter(step) ". "; }
+  .steps p { margin: 0; color: var(--soft); }
+  .how { margin-top: 40px; }
+  .views { display: grid; grid-template-columns: 1fr 1fr; gap: 0; padding: 0; overflow: hidden; }
+  .views > div { padding: 20px 22px; }
+  .views > .sealed { border-left: 1px solid var(--line); }
+  .views h3 { display: flex; gap: 8px; align-items: center; }
+  .views .sealed h3::after { content: ""; flex: 1; height: 14px; background: var(--hatch); }
+  .views ul { margin: 0; padding-left: 20px; }
+  @media (max-width: 760px) {
+    .start, .steps, .views { grid-template-columns: minmax(0, 1fr); }
+    .views > .sealed { border-left: 0; border-top: 1px solid var(--line); }
+    .start button { width: 100%; }
+  }
+{% endblock %}
 {% block body %}
-<h1>IPsec VPN analyzer</h1>
-<p>Upload a recording of VPN traffic and get two reports: a short one for managers, and a technical one with all the evidence. No keys are needed.</p>
-<section>
-  <h2>Analyse your own capture</h2>
-  <form action="/analyse" method="post" enctype="multipart/form-data">
-    <label for="capture">Capture file (.pcap or .pcapng, up to 20 MB)</label>
-    <input id="capture" type="file" name="capture" accept=".pcap,.pcapng" required>
-    <label class="confirm"><input type="checkbox" name="allowed" value="yes" required>
-      <span>I am allowed to analyse this capture: it is from my own network, or I have permission from its owner.</span></label>
-    <button>Analyse</button>
-  </form>
-</section>
-<section>
-  <h2>No capture at hand?</h2>
-  {% if samples %}
-  <p>Try a sample from our lab. It takes one click.</p>
-  <div class="row">
+<div class="intro">
+  <h1>See what your VPN gives away</h1>
+  <p>Upload a recording of your IPsec VPN traffic. You get a security score, the weak settings, and how to fix each one.</p>
+</div>
+<div class="start">
+  <section class="panel">
+    <h2>Check your own VPN</h2>
+    <form action="/analyse" method="post" enctype="multipart/form-data">
+      <label class="field" for="capture">Capture file</label>
+      <div class="zone" id="zone">
+        {{ icon("upload") }}
+        <strong id="chosen">Drop a file here, or choose one</strong>
+        <span class="soft" id="file-help">.pcap or .pcapng, up to 20 MB. No keys needed.</span>
+        <input id="capture" type="file" name="capture" accept=".pcap,.pcapng" aria-describedby="chosen file-help" required>
+      </div>
+      {# The upload of a config file goes here (F14). #}
+      <p class="later"><span>VPN config file</span><span>Not available yet</span></p>
+      <label class="confirm"><input type="checkbox" name="allowed" value="yes" required>
+        <span>I am allowed to analyse this capture: it is from my own network, or I have permission from its owner.</span></label>
+      <button>Analyse capture</button>
+    </form>
+  </section>
+  <section class="panel samples">
+    <h2>No capture at hand?</h2>
+    {% if samples %}
+    <p>Try one from our lab.</p>
     {% for key, title in samples.items() %}
-    <form action="/sample/{{ key }}" method="post"><button class="second">{{ title }}</button></form>
+    <form action="/sample/{{ key }}" method="post">
+      <button class="second">Try a {{ title }}</button>
+      <p class="soft">{{ {"weak": "Old encryption and an easily broken key exchange.", "strong": "Modern settings, as they should be."}[key] }}</p>
+    </form>
     {% endfor %}
-  </div>
-  {% else %}
-  <p>The sample captures are not installed. The README explains how to add them.</p>
-  {% endif %}
-</section>
+    {% else %}
+    <p>The sample captures are not installed. The README explains how to add them.</p>
+    {% endif %}
+  </section>
+</div>
 <div id="progress" class="progress" role="status" hidden></div>
-<section class="notice">
+<section class="panel notice">
   <h2>Only use captures you are allowed to analyse</h2>
   <p>A capture can contain other people's traffic. Recording or analysing it without permission may be against the law.</p>
   <p>Your file is kept in memory only while it is analysed, and is then deleted. The reports are deleted after {{ minutes }} minutes. Anyone who has the address of a report can open it until then.</p>
@@ -34,6 +104,37 @@
   <p>This page is reached through the company Cloudflare, which could read what you upload. <a href="/privacy">More about privacy</a></p>
 {% endif %}
 </section>
+<section class="how">
+  <h2>How it works</h2>
+  <ol class="steps">
+    <li><h3>Record</h3><p>Record the traffic with Wireshark or tcpdump while the VPN connects. The first messages matter most.</p></li>
+    <li><h3>Upload</h3><p>The file is read in a sealed-off process without network access. It is never saved to disk.</p></li>
+    <li><h3>Fix</h3><p>Each weak setting comes with its fix, the packets that prove it, and the standard behind it.</p></li>
+  </ol>
+</section>
+<section>
+  <h2>What a capture can and can't show</h2>
+  <div class="panel views">
+    <div>
+      <h3>{{ icon("open") }}Can show</h3>
+      <ul>
+        <li>Who talks to whom, when and how much</li>
+        <li>The version of the VPN protocol (IKE)</li>
+        <li>How the setup messages are protected</li>
+        <li>How strong the key exchange is</li>
+      </ul>
+    </div>
+    <div class="sealed">
+      <h3>{{ icon("lock") }}Can't show</h3>
+      <ul>
+        <li>What is inside your traffic</li>
+        <li>Which encryption protects that traffic</li>
+        <li>How the two sides prove who they are</li>
+        <li>Whether it uses tunnel or transport mode</li>
+      </ul>
+    </div>
+  </div>
+</section>
+<p class="soft">The result is an aid, not an audit.</p>
 <script src="/upload.js" defer></script>
-<p class="soft">The result is an aid, not an audit. <a href="/privacy">Privacy and contact</a></p>
 {% endblock %}

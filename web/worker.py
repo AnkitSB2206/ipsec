@@ -22,7 +22,7 @@ for name, limit in (
 ):
     resource.setrlimit(getattr(resource, name), (limit, limit))
 
-from analyzer import parser, rules
+from analyzer import overview, parser, rules
 
 
 def is_cut_short(data):
@@ -54,8 +54,11 @@ def main():
     except parser.CaptureFileError:
         result = {"error": "unreadable"}
     else:
+        assessment = rules.assess(parsed)
+        for assessed, tunnel in zip(assessment["tunnels"], parsed["tunnels"], strict=True):
+            assessed["overview"] = overview.describe(tunnel)
         result = {
-            "assessment": rules.assess(parsed),
+            "assessment": assessment,
             "damaged": is_cut_short(data) or bool(parsed["unreadable_packets"]),
         }
     json.dump(result, sys.stdout)

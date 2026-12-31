@@ -1,7 +1,7 @@
 # PROJECT_PLAN: IPsec VPN Analyzer and Security Assessment Platform
 
 **Last updated:** 31 December 2026
-**Status:** Draft v0.10 (local only for now, public tunnel optional; see Changelog at the end)
+**Status:** Draft v0.11 (new design of the web pages; see Changelog at the end)
 **Owner:** (your name)
 **How to use this file:** This is the master reference. Check it before starting any task. If a decision changes, edit this file and update the date above. Sections 5, 6 and 7 are deliberately short and will move to their own files later (see section 12).
 
@@ -285,7 +285,7 @@ flowchart TB
 | ML | scikit-learn first, XGBoost optional | Small data, runs on CPU. The 8 GB GPU is not needed for v1.0. |
 | Explainability | Feature importance first, SHAP later | Shows why a prediction was made |
 | Backend | FastAPI | Simple, fast, good docs |
-| Web pages | FastAPI with Jinja2 templates, no JavaScript except the upload progress on the start page (D-034, D-040) | Serves our HTML reports as they are, with full control over limits |
+| Web pages | FastAPI with Jinja2 templates, plain HTML and CSS, light and dark. No JavaScript except on the start page, for the drop zone and the upload progress (D-034, D-040, D-042) | Serves our HTML reports as they are, with full control over limits |
 | Reports | Jinja2 templates to HTML, PDF via a library **[Unverified: pick and test one]** | Templates keep wording consistent |
 | Storage | SQLite, then Postgres if needed | Zero setup at first |
 | Tests | pytest | Standard |
@@ -496,6 +496,7 @@ A 6 to 7 minute story that anyone can follow. It uses built-in sample captures, 
 
 ## Changelog
 
+- **v0.11 (31 December 2026):** new start page, and a results page beside the two reports (D-042).
 - **v0.10 (31 December 2026):** the app runs locally only for now. The public tunnel stays available as an option (D-041).
 - **v0.9 (30 December 2026):** interim hosting is a Cloudflare quick tunnel from the local VM (D-039). Always-on deployment moves to the new section 14, "Future work".
 - **v0.8 (30 December 2026):** the web app uses FastAPI pages instead of Streamlit (D-034), and uploads are never stored (D-035).

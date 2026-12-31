@@ -49,7 +49,7 @@
 <body>
 {% if nav %}
 <nav>
-  {% for name, title in (("executive", "Executive report"), ("technical", "Technical report")) %}
+  {% for name, title in (("results", "Results"), ("executive", "Executive report"), ("technical", "Technical report")) %}
   <a href="{{ name }}"{% if nav == name %} aria-current="page"{% endif %}>{{ title }}</a>
   {% endfor %}
   <a href="/" class="last">New analysis</a>

@@ -30,10 +30,7 @@ class Text:
     action: str  # what to do about it
 
 
-OLD_GROUP_ACTION = (
-    "Ask the network team to choose a stronger key exchange on both ends. "
-    "The technical report names the setting."
-)
+OLD_GROUP_ACTION = "Ask the network team to choose a stronger key exchange on both ends."
 STRONG_CIPHER_ACTION = "Ask the network team to switch both ends to AES-256 encryption."
 
 TEXTS = {

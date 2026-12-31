@@ -1,0 +1,312 @@
+{% extends "layout.html.j2" %}
+{% from "icons.html.j2" import icon %}
+{% block title %}Results for {{ capture }}: IPsec VPN analyzer{% endblock %}
+{% block width %}1080px{% endblock %}
+{% block links %}<a href="/">New analysis</a>{% endblock %}
+{% block style %}
+  h1, .peers { overflow-wrap: anywhere; }
+  .peers { font-family: var(--mono); font-size: 15px; }
+  h2 { margin-top: 36px; }
+  .tunnel + .tunnel { margin-top: 56px; border-top: 2px solid var(--ink); padding-top: 28px; }
+  .top { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px 40px; align-items: center;
+         margin-top: 20px; }
+  .top h2 { margin: 0 0 8px; }
+  .gauge { text-align: center; }
+  .gauge svg { display: block; width: 100%; max-width: 280px; margin: 0 auto; }
+  .gauge path { fill: none; stroke-width: 18; }
+  .gauge .number { font-size: 58px; font-weight: 750; letter-spacing: -0.04em; fill: currentColor; }
+  .gauge .of { font-size: 13px; fill: var(--soft); }
+  .gauge p { margin: 0; font-size: 21px; font-weight: 700; }
+  .bad { color: var(--bad); } .mid { color: var(--mid); } .good { color: var(--good); } .none { color: var(--none); }
+  .cells { display: flex; gap: 4px; margin: 0 0 12px; max-width: 420px; }
+  .cells span { flex: 1; height: 16px; border: 1px solid var(--edge); border-radius: 2px; background: var(--hatch); }
+  .cells .ran { background: var(--action); border-color: var(--action); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; padding: 0; list-style: none; }
+  .tag { display: inline-block; padding: 3px 12px; border-radius: 6px; font-size: 14px; font-weight: 650;
+         background: var(--colour); color: var(--on-severity); }
+  .tag.zero { background: transparent; color: var(--soft); box-shadow: inset 0 0 0 1px var(--line); }
+  .critical { --colour: var(--critical); } .high { --colour: var(--high); } .medium { --colour: var(--medium); }
+  .low { --colour: var(--low); } .info { --colour: var(--info); }
+  .badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; font-size: 14px;
+           font-weight: 600; border: 1.5px solid var(--edge); white-space: nowrap; }
+  .badge.verified { border-color: var(--good); color: var(--good); border-radius: 20px; }
+  .badge.config-stated { border-color: var(--low); color: var(--low); border-width: 1.5px 1.5px 1.5px 6px; }
+  .badge.inferred { border-color: var(--mid); color: var(--mid); border-style: dashed; border-radius: 6px; }
+  .badge.not-determinable { color: var(--ink); background: var(--hatch); }
+  .badge.not-determinable span { background: var(--card); padding: 0 5px; }
+  .card header { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .card h3 { font-size: 19px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 32px; }
+  .pair h4, .pair p { margin: 0; }
+  h4 { font-size: 15px; color: var(--soft); }
+  .pair .exact { margin-top: 8px; font-size: 15px; }
+  details { margin-top: 16px; border-top: 1px solid var(--line); }
+  summary { padding: 12px 0; margin-bottom: -12px; color: var(--action); font-weight: 600; cursor: pointer; }
+  details[open] summary { margin-bottom: 0; }
+  dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 20px; margin: 0 0 14px; }
+  dt { color: var(--soft); } dd { margin: 0; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  th, td { padding: 7px 16px 7px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+  td.raw { font-family: var(--mono); font-size: 14px; overflow-wrap: anywhere; min-width: 7em; }
+  .checks { margin: 0; padding: 0; list-style: none; }
+  .checks li { padding: 12px 0; border-top: 1px solid var(--line); }
+  .checks li:first-child { border-top: 0; padding-top: 0; }
+  .checks p { margin: 4px 0 0; }
+  .checks .badge { margin-left: 8px; }
+  .time { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); list-style: none; }
+  .time li { position: relative; padding: 0 18px 0 0; }
+  /* The wire: a solid line carries readable messages, a hatched one encrypted messages. */
+  .time li::before { content: ""; position: absolute; left: 0; right: 0; top: 16px; height: 12px;
+                     background: var(--action); border: 1px solid var(--action); }
+  .time .locked::before { background: var(--hatch) var(--card); border-color: var(--edge); }
+  .time .missing::before { background: none; border: 1px dashed var(--edge); }
+  .node { position: relative; display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 12px;
+          border-radius: 50%; background: var(--card); border: 2px solid var(--action); color: var(--action); }
+  .locked .node { background: var(--ink); border-color: var(--ink); color: var(--card); }
+  .missing .node { border: 2px dashed var(--edge); color: var(--soft); }
+  .time p { margin: 0 0 4px; font-size: 15px; }
+  .time .state { font-weight: 650; }
+  .views { display: grid; grid-template-columns: 1fr 1fr; padding: 0; overflow: hidden; }
+  .views > div { padding: 22px; min-width: 0; }
+  .views > .sealed { border-left: 1px solid var(--line); }
+  .views h3 { display: flex; gap: 8px; align-items: center; }
+  .views dl { grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0; }
+  .views dt { margin-top: 12px; font-size: 14px; }
+  .views dd { font-weight: 600; overflow-wrap: anywhere; }
+  .views ul { margin: 0; padding: 0; list-style: none; }
+  .views li { margin-top: 14px; }
+  .views li::after { content: ""; display: block; height: 14px; margin-top: 5px; background: var(--hatch);
+                     border: 1px solid var(--line); }
+  .labels { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px 20px; }
+  @media (max-width: 760px) {
+    .top, .pair, .views { grid-template-columns: minmax(0, 1fr); }
+    .pair h4:nth-of-type(2) { margin-top: 10px; }
+    .pair > div + div { margin-top: 12px; }
+    .views > .sealed { border-left: 0; border-top: 1px solid var(--line); }
+    .card dl, .labels { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    .card dd, .labels dd { margin-bottom: 10px; }
+    .labels dt { justify-self: start; }
+    th, td { padding-right: 10px; font-size: 14px; }
+    .checks .badge { display: flex; width: max-content; margin: 4px 0 0; }
+    .time { grid-auto-flow: row; }
+    .time li { padding: 0 0 26px 62px; }
+    .time li::before { left: 16px; right: auto; top: 0; bottom: 0; width: 12px; height: auto; }
+    .time li:last-child { padding-bottom: 0; }
+    .node { position: absolute; left: 0; top: 0; }
+  }
+{% endblock %}
+
+{% macro badge(label) %}
+{% set icons = {"verified": "check", "config-stated": "file", "inferred": "about", "not-determinable": "question"} %}
+<span class="badge {{ label }}">{% if label != "not-determinable" %}{{ icon(icons[label]) }}{% endif %}<span>{% if label == "not-determinable" %}{{ icon(icons[label]) }}{% endif %}{{ label | replace("-", " ") | capitalize if label != "config-stated" else "Config-stated" }}</span></span>
+{% endmacro %}
+
+{% macro gauge(score) %}
+{% set colour, words = verdict(score) %}
+<div class="gauge">
+  <svg viewBox="0 0 220 132" class="{{ colour }}" role="img" aria-label="{% if score is none %}No score{% else %}Score: {{ score }} out of 100{% endif %}">
+    {% if score is none %}
+    <path d="M20 116a90 90 0 0 1 180 0" stroke="var(--edge)" stroke-dasharray="3 7"/>
+    <text x="110" y="108" text-anchor="middle" class="number">–</text>
+    {% else %}
+    {% for start, size, name in ((0, 59.5, "bad"), (60.5, 19, "mid"), (80.5, 19.5, "good")) %}
+    <path d="M20 116a90 90 0 0 1 180 0" pathLength="100" stroke="var(--{{ name }})" stroke-opacity=".22" stroke-dasharray="0 {{ start }} {{ size }} 100"/>
+    {% endfor %}
+    <path d="M20 116a90 90 0 0 1 180 0" pathLength="100" stroke="var(--{{ colour }})" stroke-dasharray="{{ score }} 200"/>
+    <path d="M6 116h28" transform="rotate({{ score * 1.8 }} 110 116)" style="stroke: var(--ink); stroke-width: 5"/>
+    <text x="110" y="100" text-anchor="middle" class="number">{{ score }}</text>
+    <text x="110" y="122" text-anchor="middle" class="of">out of 100</text>
+    {% endif %}
+  </svg>
+  <p class="{{ colour }}">{{ words }}</p>
+</div>
+{% endmacro %}
+
+{% macro packets(messages) %}
+{% if messages.count %}Packet{{ "s" if messages.count > 1 }} {{ messages.packets | join(", ") }}{% if messages.count > messages.packets | length %} and {{ messages.count - messages.packets | length }} more{% endif %}{% endif %}
+{% endmacro %}
+
+{% macro step(kind, title, state, text) %}
+<li class="{{ kind }}">
+  <div class="node">{{ icon({"readable": "open", "locked": "lock", "missing": "question"}[kind]) }}</div>
+  <h3>{{ title }}</h3>
+  <p class="state">{{ state }}</p>
+  {{ caller() }}
+  <p class="soft">{{ text }}</p>
+</li>
+{% endmacro %}
+
+{% block body %}
+<h1>Results for {{ capture }}</h1>
+<p class="soft">Analysed on {{ created }}. This page is deleted {{ minutes }} minutes after the analysis. To keep a copy, save or print a report: <a href="executive">report for managers</a>, <a href="technical">technical report</a>.</p>
+{% if notice %}
+<p class="panel notice">{{ notice }}</p>
+{% endif %}
+{% if tunnels | length > 1 %}
+<nav class="panel" aria-label="Connections">
+  <h2 style="margin-top: 0">{{ tunnels | length }} VPN connections in this file</h2>
+  <ul>
+  {% for tunnel in tunnels %}
+    <li><a href="#connection-{{ loop.index }}">{{ tunnel.peers | join(" and ") }}</a>: {% if tunnel.score is none %}no score{% else %}{{ tunnel.score }} out of 100{% endif %}</li>
+  {% endfor %}
+  </ul>
+</nav>
+{% endif %}
+{% for tunnel in tunnels %}
+{% set seen = tunnel.overview %}
+{% set seal = "readable" if seen.ike_unencrypted else "locked" %}
+{% set seal_text = "Not encrypted" if seen.ike_unencrypted else "Encrypted" %}
+<div class="tunnel" id="connection-{{ loop.index }}">
+<p class="peers">{{ tunnel.peers | join(" ↔ ") }}</p>
+<section class="panel top" aria-label="Score">
+  {{ gauge(tunnel.score) }}
+  <div>
+    <h2>{{ tunnel.coverage.checked }} of {{ tunnel.coverage.total }} checks could run</h2>
+    <div class="cells" aria-hidden="true">{% for n in range(tunnel.coverage.total) %}<span{% if n < tunnel.coverage.checked %} class="ran"{% endif %}></span>{% endfor %}</div>
+    <p>
+    {% if tunnel.score is none %}
+    The start of the connection could not be read, so a score would be misleading.
+    {% elif tunnel.not_checked %}
+    The score says nothing about the {{ tunnel.not_checked | length }} that could not.
+    {% else %}
+    The score covers all of them.
+    {% endif %}
+    100 means that no check found a weakness. It is not a guarantee.</p>
+    <ul class="chips" aria-label="Findings by severity">
+    {% for severity in weights %}
+      {% set count = tunnel.findings | selectattr("severity", "equalto", severity) | list | length %}
+      <li class="tag {{ severity }}{% if not count %} zero{% endif %}">{{ count }} {{ severity }}</li>
+    {% endfor %}
+    </ul>
+  </div>
+</section>
+
+<section>
+<h2>What to fix</h2>
+{% for finding in tunnel.findings %}
+<article class="panel card">
+  <header><span class="tag {{ finding.severity }}">{{ finding.severity | capitalize }}</span>{{ badge(finding.source) }}</header>
+  <h3>{{ texts[finding.id].issue }}</h3>
+  <div class="pair">
+    <div><h4>Problem</h4><p>{{ texts[finding.id].risk }}</p></div>
+    <div><h4>Fix</h4><p>{{ texts[finding.id].action }}</p>
+    {% if finding.severity != "info" %}<p class="exact"><strong>Setting:</strong> {{ finding.recommendation }}</p>{% endif %}</div>
+  </div>
+  <details>
+    <summary>Evidence, standard and confidence<span class="hidden-text"> for: {{ texts[finding.id].check }}</span></summary>
+    <dl>
+      <dt>Finding</dt><dd>{{ finding.title }}</dd>
+      <dt>Effect on score</dt><dd>{% if weights[finding.severity] %}minus {{ weights[finding.severity] }} points{% else %}none{% endif %}</dd>
+      <dt>Standard</dt><dd>{{ finding.standard_reference }}</dd>
+      <dt>Confidence</dt><dd>{{ (finding.confidence * 100) | round | int }}%{% if finding.source == "inferred" %}. This is a conclusion from indirect signs, so check the settings before acting on it.{% else %}. Read directly from the packets.{% endif %}</dd>
+    </dl>
+    <div class="scroll" tabindex="0" role="region" aria-label="Evidence"><table>
+      <tr><th scope="col">Packet</th><th scope="col">Field</th><th scope="col">Raw value</th></tr>
+      {% for source in finding.evidence %}
+      <tr><td>{{ source.packet }}</td><td>{{ source.field }}</td><td class="raw">{{ source.raw }}</td></tr>
+      {% endfor %}
+    </table></div>
+  </details>
+</article>
+{% else %}
+<p class="panel">The checks that could run found nothing to fix.</p>
+{% endfor %}
+</section>
+
+{% if tunnel.not_checked %}
+<section>
+<h2>Checks that could not run</h2>
+<ul class="panel checks">
+  {% for item in tunnel.not_checked %}
+  <li><strong>{{ texts[item.id].check }}</strong>{{ badge("not-determinable") }}<p class="soft">{{ item.reason }}</p></li>
+  {% endfor %}
+</ul>
+</section>
+{% endif %}
+
+<section>
+<h2>How the connection was made</h2>
+<ol class="panel time">
+  {% if seen.init %}
+  {% call step("readable", "Agree on settings", "Readable by anyone", packets(seen.init)) %}<p>Both sides choose their encryption and exchange the material for the keys (IKE_SA_INIT).</p>{% endcall %}
+  {% elif 1 in seen.ike_versions %}
+  {% call step("missing", "Agree on settings", "Not read", "") %}<p>This connection uses the old protocol IKEv1, which this tool cannot read yet.</p>{% endcall %}
+  {% else %}
+  {% call step("missing", "Agree on settings", "Not in this capture", "") %}<p>The recording may have started after the VPN connected.</p>{% endcall %}
+  {% endif %}
+  {% if seen.auth.count %}
+  {% call step(seal, "Prove who they are", seal_text, packets(seen.auth)) %}<p>Both sides identify themselves and set up the tunnel (IKE_AUTH).</p>{% endcall %}
+  {% elif 1 not in seen.ike_versions %}
+  {% call step("missing", "Prove who they are", "Not in this capture", "") %}<p>No IKE_AUTH message was recorded.</p>{% endcall %}
+  {% endif %}
+  {% if seen.data.packets %}
+  {% call step("locked", "Send data", "Protected by ESP", "{:,} packets, {:,} bytes".format(seen.data.packets, seen.data.bytes)) %}<p>Your traffic flows through the tunnel. The capture cannot show which encryption it uses.</p>{% endcall %}
+  {% else %}
+  {% call step("missing", "Send data", "Not in this capture", "") %}<p>No data packets (ESP) were recorded.</p>{% endcall %}
+  {% endif %}
+  {% if seen.rekeys.count %}
+  {% call step(seal, "Change the keys", seal_text, "First seen after " ~ seen.rekeys.first ~ " seconds") %}<p>The tunnel got new keys {{ "once" if seen.rekeys.count == 1 else seen.rekeys.count ~ " times" }}, and data kept flowing.</p>{% endcall %}
+  {% endif %}
+</ol>
+</section>
+
+<section>
+<h2>If someone listens in</h2>
+<div class="panel views">
+  <div>
+    <h3>{{ icon("open") }}What an eavesdropper sees</h3>
+    <dl>
+      <dt>The two ends</dt><dd>{{ tunnel.peers | join(" and ") }}</dd>
+      {% if seen.ike_versions %}
+      <dt>Protocol</dt><dd>IKEv{{ seen.ike_versions | join(" and IKEv") }}</dd>
+      {% endif %}
+      {% for chosen in seen.handshakes %}
+      {% for name, key in (("Encryption of the setup messages", "encryption"), ("Integrity check of the setup messages", "integrity"), ("Key derivation (PRF)", "prf"), ("Key exchange (DH group)", "dh_group")) %}
+      {% if chosen[key] %}
+      <dt>{{ name }}</dt><dd>{{ chosen[key] }}</dd>
+      {% endif %}
+      {% endfor %}
+      {% endfor %}
+      {% if seen.data.packets %}
+      <dt>Amount and timing of the data</dt><dd>{{ "{:,}".format(seen.data.packets) }} packets in {{ "{:,}".format(seen.data.seconds) }} seconds</dd>
+      {% endif %}
+      {% if seen.nat %}
+      <dt>Network</dt><dd>The data is wrapped in UDP, a sign of a router with NAT in between</dd>
+      {% endif %}
+      {% if seen.pfs.value is not none %}
+      <dt>Fresh keys at each change (PFS)</dt><dd>{{ "Probably yes" if seen.pfs.value else "Probably no" }}, {{ (seen.pfs.confidence * 100) | round | int }}% certain {{ badge(seen.pfs.label) }}</dd>
+      {% endif %}
+    </dl>
+  </div>
+  <div class="sealed">
+    <h3>{{ icon("lock") }}What stays hidden</h3>
+    {% if seen.ike_unencrypted %}
+    <p><strong>Careful:</strong> the setup messages of this VPN are not encrypted. This tool does not read them further, but an eavesdropper could learn some of these.</p>
+    {% endif %}
+    <ul>
+      <li>What is inside the traffic</li>
+      {% for name in hidden.values() %}
+      <li>{{ name }}</li>
+      {% endfor %}
+      {% if seen.pfs.value is none %}
+      <li>Whether keys are made fresh at each change (PFS)</li>
+      {% endif %}
+    </ul>
+  </div>
+</div>
+</section>
+</div>
+{% endfor %}
+
+<section>
+<h2>What the labels mean</h2>
+<dl class="panel labels">
+  <dt>{{ badge("verified") }}</dt><dd>Read directly from the packets.</dd>
+  <dt>{{ badge("config-stated") }}</dt><dd>Read from a VPN config file. Not used yet, because config files cannot be uploaded yet.</dd>
+  <dt>{{ badge("inferred") }}</dt><dd>A conclusion from indirect signs, with its confidence.</dd>
+  <dt>{{ badge("not-determinable") }}</dt><dd>The capture does not contain enough to say.</dd>
+</dl>
+<p class="soft">Score: up to 60 is weak, 61 to 79 needs work, 80 and more is good. The result is an aid, not an audit.</p>
+</section>
+{% endblock %}

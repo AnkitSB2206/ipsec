@@ -3,37 +3,63 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>{% block title %}IPsec VPN analyzer{% endblock %}</title>
 <style>
-  :root { --ink: #1c2430; --soft: #586273; --line: #d5dae1; --panel: #f4f6f8; --action: #1f5673; }
+  :root {
+    color-scheme: light dark;
+    --page: #eef2f4; --card: #fff; --ink: #14222b; --soft: #4d5f6b; --line: #cbd5db; --edge: #7c8e99;
+    --action: #1f5673; --on-action: #fff; --action-tint: #e2edf3;
+    --bad: #b3261e; --mid: #8a5a00; --good: #1c6b45; --none: #5b6b76;
+    --critical: #8f1d1d; --high: #b3400e; --medium: #805a00; --low: #2f6286; --info: #56656f;
+    --on-severity: #fff; --warn: #fff4d9; --warn-line: #d9b25a; --error: #fdeceb; --error-line: #cf6f66;
+    --mono: ui-monospace, "Cascadia Mono", "Liberation Mono", monospace;
+    /* Hatching means "encrypted" or "hidden" on every page, so colour is never the only sign. */
+    --hatch: repeating-linear-gradient(-45deg, #9fb0ba 0 2px, transparent 2px 7px);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #0f181d; --card: #17242b; --ink: #e6eef2; --soft: #a5b7c1; --line: #30424c; --edge: #7a8f9b;
+      --action: #8fc7e4; --on-action: #0d2230; --action-tint: #1d3643;
+      --bad: #ff9a8f; --mid: #f0c05a; --good: #7fd3a4; --none: #a5b7c1;
+      --critical: #ff9a94; --high: #ffb082; --medium: #f0c766; --low: #93c9ea; --info: #b4c2ca;
+      --on-severity: #14202a; --warn: #362c14; --warn-line: #8a6d2a; --error: #3d1f1d; --error-line: #b0554d;
+      --hatch: repeating-linear-gradient(-45deg, #56707e 0 2px, transparent 2px 7px);
+    }
+  }
   * { box-sizing: border-box; }
-  body { margin: 0 auto; padding: 36px 24px; max-width: 700px; background: #fff; color: var(--ink);
+  body { margin: 0; background: var(--page); color: var(--ink);
          font: 16px/1.55 system-ui, "Segoe UI", "Liberation Sans", sans-serif; }
-  h1 { font-size: 28px; margin: 0 0 6px; }
-  h2 { font-size: 19px; margin: 0 0 6px; }
+  .site, main { max-width: {% block width %}720px{% endblock %}; margin: 0 auto; padding: 0 20px; }
+  .site { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 20px;
+          padding-top: 16px; padding-bottom: 16px; }
+  .site a { padding: 6px 0; }
+  .site .name { color: var(--ink); font-weight: 700; text-decoration: none; }
+  main { padding-top: 20px; padding-bottom: 56px; }
+  h1, h2, h3 { line-height: 1.2; margin: 0 0 10px; text-wrap: balance; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; }
+  h2 { font-size: 21px; letter-spacing: -0.01em; }
+  h3 { font-size: 17px; }
   p { margin: 0 0 12px; }
   a { color: var(--action); }
   .soft { color: var(--soft); font-size: 15px; }
-  section { border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; margin: 18px 0; }
-  .notice { background: #fff6e0; border-color: #e3c475; }
-  input[type=file] { display: block; width: 100%; margin: 10px 0 14px; padding: 12px;
-                     background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
-                     font: inherit; }
-  label.confirm { display: flex; gap: 10px; align-items: baseline; margin-bottom: 16px; }
-  button { font: inherit; font-weight: 600; padding: 9px 18px; border-radius: 6px; cursor: pointer;
-           border: 1px solid var(--action); background: var(--action); color: #fff; }
-  button.second { background: #fff; color: var(--action); }
-  button:hover { filter: brightness(0.93); }
-  :focus-visible { outline: 3px solid #7fb2cc; outline-offset: 2px; }
-  button:disabled { opacity: 0.55; cursor: default; }
-  .progress { position: sticky; bottom: 12px; margin: 18px 0; padding: 14px 18px; border-radius: 8px;
-              background: #e6f0f5; border: 1px solid #7fb2cc; font-weight: 600; }
-  .progress.error { background: #fdeceb; border-color: #d98880; }
-  .progress[hidden] { display: none; }
-  .row { display: flex; flex-wrap: wrap; gap: 10px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+           padding: 22px; margin: 0 0 20px; }
+  .panel > :last-child { margin-bottom: 0; }
+  .notice { background: var(--warn); border-color: var(--warn-line); }
+  .icon { width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; fill: none;
+          stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  :focus-visible { outline: 3px solid var(--action); outline-offset: 3px; border-radius: 4px; }
+  .hidden-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+                 white-space: nowrap; }
+{% block style %}{% endblock %}
+  @media (forced-colors: active) { .panel, .badge, .tag { border: 1px solid; } }
 </style>
 </head>
 <body>
+<header class="site"><a class="name" href="/">IPsec VPN analyzer</a>{% block links %}<a href="/privacy">Privacy and contact</a>{% endblock %}</header>
+<main>
 {% block body %}{% endblock %}
+</main>
 </body>
 </html>
