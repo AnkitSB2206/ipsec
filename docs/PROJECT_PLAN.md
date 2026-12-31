@@ -1,7 +1,7 @@
 # PROJECT_PLAN: IPsec VPN Analyzer and Security Assessment Platform
 
-**Last updated:** 30 December 2026
-**Status:** Draft v0.8 (web app: FastAPI pages, uploads never stored; see Changelog at the end)
+**Last updated:** 31 December 2026
+**Status:** Draft v0.10 (local only for now, public tunnel optional; see Changelog at the end)
 **Owner:** (your name)
 **How to use this file:** This is the master reference. Check it before starting any task. If a decision changes, edit this file and update the date above. Sections 5, 6 and 7 are deliberately short and will move to their own files later (see section 12).
 
@@ -188,7 +188,7 @@ Compare **config**, **handshake** and **data-plane traffic** pairwise. A disagre
 | F6 | Evidence links on every finding | M | Yes |
 | F7 | Executive and technical reports | M | Yes (basic) |
 | F8 | Web upload and results dashboard | M | Yes |
-| F9 | Public deployment with sample captures | M | Yes |
+| F9 | Public deployment with sample captures. For now the app runs locally only (D-041). A quick tunnel from the VM is built, but not fully tested (D-039). Always-on: future work, section 14 | M | Yes |
 | F14 | Config analysis for strongSwan (static check, no traffic needed). Gives config-stated ESP cipher, PFS and lifetime. Scheduled after the MVP and before the ML work. | M | No |
 | F10 | ML classifiers: tunnel vs transport, cipher family, traffic type | L | No |
 | F11 | AI confidence score on every inference | S | No |
@@ -285,7 +285,7 @@ flowchart TB
 | ML | scikit-learn first, XGBoost optional | Small data, runs on CPU. The 8 GB GPU is not needed for v1.0. |
 | Explainability | Feature importance first, SHAP later | Shows why a prediction was made |
 | Backend | FastAPI | Simple, fast, good docs |
-| Web pages | FastAPI with Jinja2 templates, no JavaScript (D-034) | Serves our HTML reports as they are, with full control over limits |
+| Web pages | FastAPI with Jinja2 templates, no JavaScript except the upload progress on the start page (D-034, D-040) | Serves our HTML reports as they are, with full control over limits |
 | Reports | Jinja2 templates to HTML, PDF via a library **[Unverified: pick and test one]** | Templates keep wording consistent |
 | Storage | SQLite, then Postgres if needed | Zero setup at first |
 | Tests | pytest | Standard |
@@ -294,7 +294,7 @@ flowchart TB
 | Repository | Public on GitHub since 30 December 2026 (D-021) | The project is meant to be open source |
 | Code licence | MIT (D-023). The dataset licence is still open, see section 11. | Short, widely understood and permissive |
 | AI coding tool | Claude Code with a Claude Pro subscription (D-024) | One tool with project rules (`CLAUDE.md`) and permissions |
-| Hosting | Free tier for the MVP app. A small VPS only when you build the Live Lab or probe. | Spend nothing until needed |
+| Hosting | For now local only, at `http://127.0.0.1:8100` (D-041). Optional: a Cloudflare quick tunnel from the local VM, online only while the VM runs (D-039). Always-on hosting is future work (section 14). A small VPS only when you build the Live Lab or probe. | Spend nothing until needed |
 
 **Free tools only, with one exception:** the project uses free tools (D-010), except for the Claude Pro subscription, which is paid (D-024).
 
@@ -343,7 +343,7 @@ Accuracy, macro-F1, confusion matrix, and calibration (does "90 percent confiden
 | **2** | 4 to 10 Jan | Testbed v1 (F1, F2). Config generator, ping and web traffic, automated capture. | One command captures a labelled pcap for a chosen configuration. |
 | **3** | 11 to 17 Jan | First dataset runs (F3). Start the parser (F4). | 10 or more labelled configurations; parser prints the IKE-level fields of a capture. |
 | **4** | 18 to 24 Jan | Finish the parser and the rules engine (F4, F5, F6). Write `DATA_AND_ML_PLAN.md` before any training. | Command-line tool: pcap in, scored findings with evidence out. |
-| **5** | 25 to 31 Jan | Reports, web app, public deployment (F7, F8, F9). | **MVP milestone:** a public URL where a stranger uploads a pcap and gets a report. |
+| **5** | 25 to 31 Jan | Reports, web app, public deployment (F7, F8, F9). | **MVP milestone:** a public URL where a stranger uploads a pcap and gets a report. For now the app runs locally only (D-041), so the public URL is still open. |
 | **6** | 1 to 7 Feb | Config analysis (F14): read strongSwan configs into config-stated facts (ESP cipher, PFS, lifetime) and add config rules. | Paste a config and get config-stated findings with config-line evidence. |
 | **7** | 8 to 14 Feb | Dataset at scale (500+ labelled captures), feature extraction, and the ESP-only hypothesis test. | Dataset README with session-based splits, and a quick experiment showing whether ESP-only features separate mode and cipher family. |
 | **8** | 15 to 21 Feb | ML baseline classifiers (F10, F11) and evaluation. | A confusion matrix and calibrated confidence on held-out sessions. |
@@ -422,13 +422,12 @@ All targets are **[Estimate]** and will be revised after the first real measurem
 | 7 | IKEv1: include in v1.0? | Only after IKEv2 is solid (F17) |
 | 8 | Which extra to build in week 10: leakage simulator or post-quantum check? | Leakage simulator first |
 | 9 | Can a real network admin review the report wording? | Ask your college network admin if possible |
-| 11 | Where to host the MVP and what are the current free-tier limits? | Compare options in week 4 |
 | 12 | Hours per week available | Assumed 10 to 15 **[Estimate]** |
 | 13 | Live Lab: public or demo-only? | Demo-only at first |
 | 14 | LLM summaries in reports? | No, use templates. Optional local summaries via Ollama from structured findings only. |
 | 17 | Dataset publication | Publish with a README once cleaned, after checking licences |
 
-*Numbers 1, 10, 15 and 16 are decided (see section 6 and D-035). The other numbers are unchanged, so older references still work.*
+*Numbers 1, 10, 11, 15 and 16 are decided (see section 6, D-035 and D-039). The other numbers are unchanged, so older references still work.*
 
 ---
 
@@ -487,8 +486,18 @@ A 6 to 7 minute story that anyone can follow. It uses built-in sample captures, 
 
 ---
 
+## 14. Future work
+
+*This section goes into the final project report.*
+
+- **Always-on public deployment.** Today the app runs locally only (D-041). An optional Cloudflare quick tunnel can put it online while the developer's VM runs, with an address that changes at each start (D-039). It still needs two tests: uploads through the tunnel, and a phone. The next step is a permanent host with a fixed address. Fly.io is the leading candidate, pending a payment card, and only if the bubblewrap sandbox works there. What must be done first is listed in `THREAT_MODEL.md`.
+
+---
+
 ## Changelog
 
+- **v0.10 (31 December 2026):** the app runs locally only for now. The public tunnel stays available as an option (D-041).
+- **v0.9 (30 December 2026):** interim hosting is a Cloudflare quick tunnel from the local VM (D-039). Always-on deployment moves to the new section 14, "Future work".
 - **v0.8 (30 December 2026):** the web app uses FastAPI pages instead of Streamlit (D-034), and uploads are never stored (D-035).
 - **v0.7 (30 December 2026):** PFS is inferred by comparing rekey sizes with the size expected from the handshake, instead of with fixed ranges (D-033).
 - **v0.6 (30 December 2026):**

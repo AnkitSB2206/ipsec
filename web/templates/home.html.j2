@@ -25,10 +25,15 @@
   <p>The sample captures are not installed. The README explains how to add them.</p>
   {% endif %}
 </section>
+<div id="progress" class="progress" role="status" hidden></div>
 <section class="notice">
   <h2>Only use captures you are allowed to analyse</h2>
   <p>A capture can contain other people's traffic. Recording or analysing it without permission may be against the law.</p>
   <p>Your file is kept in memory only while it is analysed, and is then deleted. The reports are deleted after {{ minutes }} minutes. Anyone who has the address of a report can open it until then.</p>
+{% if through_cloudflare %}
+  <p>This page is reached through the company Cloudflare, which could read what you upload. <a href="/privacy">More about privacy</a></p>
+{% endif %}
 </section>
+<script src="/upload.js" defer></script>
 <p class="soft">The result is an aid, not an audit. <a href="/privacy">Privacy and contact</a></p>
 {% endblock %}

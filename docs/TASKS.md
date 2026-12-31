@@ -1,6 +1,6 @@
 # TASKS
 
-**Last updated:** 30 December 2026
+**Last updated:** 31 December 2026
 **Plan:** see [PROJECT_PLAN.md](PROJECT_PLAN.md) v0.5 (12 weeks: 10 build + 2 buffer, starting 28 Dec 2026)
 **How to use:** plan the week on Monday, tick items as you finish them, demo to yourself on Friday, then update this file, `PROJECT_PLAN.md` and `DECISIONS.md`. Keep only the current week in detail.
 
@@ -78,11 +78,14 @@
 ### Week 5 (25 to 31 Jan): MVP
 - [x] Reports (executive and technical): `analyzer/report.py`, samples in `docs/samples/`
 - [x] Web upload and results page, running locally: `web/app.py`. Threats and defences: `docs/THREAT_MODEL.md`
-- [ ] Public deployment with built-in sample captures
+- [ ] Public access with built-in sample captures, interim: Cloudflare quick tunnel from the VM, `web/start-public.sh` (D-039). Built, but optional: the app runs locally for now (D-041)
   - [x] Samples in the repo (D-037), libraries pinned (D-038), app ready for a proxy
-  - [ ] Choose a host, then finish the list in `docs/THREAT_MODEL.md`
+  - [x] Tunnel script, separate user `ipsec-web`, security checks passed
+  - [ ] **Open:** check that uploads through the tunnel no longer get stuck (`--protocol http2` is set, not tried through a real tunnel yet)
+  - [ ] **Open:** phone test on mobile data: both samples and both uploads, and separate rate limits for phone and VM
 
 ### Later
+- [ ] Always-on public deployment (Fly.io is the leading candidate, pending a payment card). First test bubblewrap there, then finish the list in `docs/THREAT_MODEL.md`.
 - [ ] One capture of more than 8 hours, for example overnight, to test the `esp-long-key-use` rule on real traffic. `capture.py` first needs an option to set the duration.
 
 See section 8 of the plan for weeks 6 to 12.

@@ -3,10 +3,14 @@
 import asyncio
 import os
 import re
+import shutil
+import signal
+import socket
 import struct
 import subprocess
 import sys
 import time
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
@@ -165,7 +169,6 @@ def test_security_headers_on_every_page(client):
     pages = [client.get("/"), client.get("/nothing"), client.post("/sample/weak")]
     for response in pages:
         assert "default-src 'none'" in response.headers["content-security-policy"]
-        assert "script-src" not in response.headers["content-security-policy"]
         assert response.headers["cache-control"] == "no-store"
 
 
@@ -228,6 +231,22 @@ def test_https_is_enforced_only_behind_https(tmp_path):
             assert ("strict-transport-security" in headers) is expected
 
 
+def test_only_the_start_page_may_run_our_script(client):
+    policy = client.get("/").headers["content-security-policy"]
+    assert "script-src 'self'; connect-src 'self'" in policy
+    assert "default-src 'none'" in policy
+    script = client.get("/upload.js")
+    assert script.headers["content-type"].startswith("text/javascript")
+    report = upload(client, WEAK_CAPTURE)
+    for answer in (report, client.get("/privacy"), client.get("/nothing"), script):
+        assert "script-src" not in answer.headers["content-security-policy"]
+        assert "<script" not in answer.text
+
+
+def test_error_pages_mark_the_reason_for_the_script(client):
+    assert "<p data-reason>This is not a capture file." in upload(client, b"no capture").text
+
+
 def test_privacy_page(client):
     html = client.get("/privacy").text
     assert "15 minutes" in html
@@ -263,6 +282,177 @@ def test_server_does_not_run_as_root(started, monkeypatch):
     with pytest.raises(SystemExit, match="root"):
         web.main([])
     assert started == []
+
+
+# --- The tunnel ---
+
+TUNNEL = "some-random-words.trycloudflare.com"
+
+
+@pytest.fixture
+def through_tunnel(tmp_path):
+    """Clients of an app behind a tunnel. The tunnel runs on this computer: 127.0.0.1."""
+    app = web.create_app(tmp_path, tunnel_host=TUNNEL)
+
+    def connect(address="127.0.0.1", name=TUNNEL):
+        return TestClient(app, base_url=f"http://{name}", client=(address, 50000))
+
+    return connect
+
+
+def test_tunnel_name_is_allowed_but_no_other_tunnel(through_tunnel):
+    assert through_tunnel().get("/").status_code == 200
+    assert through_tunnel(name="other-words.trycloudflare.com").get("/").status_code == 400
+
+
+def statuses(client, visitors):
+    return [
+        client.post("/analyse", headers={"CF-Connecting-IP": visitor}).status_code
+        for visitor in visitors
+    ]
+
+
+def test_visitors_through_the_tunnel_have_separate_limits(through_tunnel):
+    client = through_tunnel()
+    first, second = "198.51.100.1", "2001:db8:1::1"
+    assert statuses(client, [first] * 11) == [400] * 10 + [429]
+    assert statuses(client, [second] * 11) == [400] * 10 + [429]
+    # A made-up X-Forwarded-For does not help.
+    headers = {"CF-Connecting-IP": first, "X-Forwarded-For": "203.0.113.9"}
+    assert client.post("/analyse", headers=headers).status_code == 429
+
+
+@pytest.mark.parametrize(
+    "connection",
+    [{"address": "192.0.2.1"}, {"name": "localhost"}],
+    ids=["from another computer", "not through the tunnel"],
+)
+def test_address_header_is_believed_only_from_the_tunnel(through_tunnel, connection):
+    faked = [f"198.51.100.{number}" for number in range(11)]
+    assert statuses(through_tunnel(**connection), faked) == [400] * 10 + [429]
+
+
+def test_wrong_address_header_does_not_avoid_the_limit(through_tunnel):
+    faked = [f"nonsense {number}" for number in range(11)]
+    assert statuses(through_tunnel(), faked) == [400] * 10 + [429]
+
+
+def test_tunnel_enforces_https_and_is_mentioned_in_the_privacy_page(through_tunnel, client):
+    answer = through_tunnel().get("/privacy", headers={"X-Forwarded-Proto": "https"})
+    assert "strict-transport-security" in answer.headers
+    assert "Cloudflare" in answer.text
+    assert "Cloudflare" in through_tunnel().get("/").text
+    for path in ("/", "/privacy"):
+        assert "Cloudflare" not in client.get(path).text
+
+
+@pytest.fixture
+def start_public(tmp_path):
+    """Run run-public.sh with a stand-in for cloudflared that never goes online.
+
+    It runs from a copy of the app in which the check of the user always succeeds.
+    """
+    (tmp_path / "web").mkdir()
+    for name in ("analyzer", "data", ".venv"):
+        (tmp_path / name).symlink_to(ROOT / name)
+    for path in (ROOT / "web").iterdir():
+        if path.suffix in (".py", ".js") or path.name == "templates":
+            (tmp_path / "web" / path.name).symlink_to(path)
+    shutil.copy(ROOT / "web" / "run-public.sh", tmp_path / "web")
+    (tmp_path / "web" / "check-user.sh").symlink_to("/usr/bin/true")
+    fake = tmp_path / "cloudflared"
+    fake.write_text(
+        "#!/bin/sh\n"
+        f"echo $$ > {tmp_path}/tunnel.pid\n"
+        f"echo $@ > {tmp_path}/tunnel.options\n"
+        f"echo 'INF |  https://{TUNNEL}  |'\n"
+        "echo 'INF Registered tunnel connection'\n"
+        "exec sleep 60\n"
+    )
+    fake.chmod(0o755)
+    # A stand-in for curl too: the address works only at the second try.
+    curl = tmp_path / "curl"
+    curl.write_text(
+        f"#!/bin/sh\nif [ -e {tmp_path}/tried ]; then echo 200; else echo 530; fi\n"
+        f"touch {tmp_path}/tried\n"
+    )
+    curl.chmod(0o755)
+    with socket.create_server(("127.0.0.1", 0)) as free:
+        port = free.getsockname()[1]
+    started = []
+
+    def start():
+        process = subprocess.Popen(
+            [tmp_path / "web" / "run-public.sh"],
+            env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "PORT": str(port)},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            start_new_session=True,
+        )
+        started.append(process)
+        return process
+
+    start.port, start.pid_file = port, tmp_path / "tunnel.pid"
+    yield start
+    for process in started:
+        with suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
+
+
+def reachable(port):
+    with socket.socket() as connection:
+        return connection.connect_ex(("127.0.0.1", port)) == 0
+
+
+@pytest.mark.skipif(not (ROOT / ".venv").exists(), reason="the script needs .venv")
+@pytest.mark.parametrize("how", ["Ctrl+C", "killed"])
+def test_script_starts_and_stops_both(start_public, how):
+    process = start_public()
+    for line in process.stdout:
+        if "Public address" in line:
+            break
+    assert f"https://{TUNNEL}" in line
+    tunnel = int(start_public.pid_file.read_text())
+    assert "--protocol http2" in (start_public.pid_file.parent / "tunnel.options").read_text()
+    assert reachable(start_public.port)
+    if how == "Ctrl+C":
+        os.killpg(process.pid, signal.SIGINT)  # the terminal sends it to all of them
+        assert process.wait(10) == 0
+    else:
+        process.kill()
+    for _ in range(50):
+        if not reachable(start_public.port) and not Path(f"/proc/{tunnel}").exists():
+            return
+        time.sleep(0.1)
+    raise AssertionError("still running")
+
+
+@pytest.mark.skipif(not (ROOT / ".venv").exists(), reason="the script needs .venv")
+def test_script_never_puts_another_program_online(start_public):
+    with socket.create_server(("127.0.0.1", start_public.port)):
+        output, _ = start_public().communicate(timeout=10)
+    assert "Another program uses port" in output
+    assert not start_public.pid_file.exists()
+
+
+def test_normal_user_is_not_allowed_to_go_online(tmp_path):
+    fake = tmp_path / "cloudflared"
+    fake.write_text(f"#!/bin/sh\ntouch {tmp_path}/started\n")
+    fake.chmod(0o755)
+    answer = subprocess.run(
+        [ROOT / "web" / "run-public.sh"],
+        check=False,
+        env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert answer.returncode == 1
+    assert "FAILED  runs as the user ipsec-web" in answer.stdout
+    assert "FAILED  cannot open home folders" in answer.stdout
+    assert "Not safe to go online" in answer.stderr
+    assert not (tmp_path / "started").exists()
 
 
 # --- The sandbox ---

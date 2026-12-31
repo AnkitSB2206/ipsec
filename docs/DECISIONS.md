@@ -1,6 +1,6 @@
 # DECISIONS
 
-**Last updated:** 30 December 2026
+**Last updated:** 31 December 2026
 **How to use:** add an entry whenever you choose something that would be hard to remember or defend later (a tool, a number, a trade-off). Never delete an entry. If a decision changes, add a new one that supersedes it.
 
 **Status values:** **Decided** (agreed), **Default** (a suggested default, not yet confirmed), **TBD** (still open).
@@ -49,6 +49,9 @@
 | D-036 | 30 Dec 2026 | **Uploads are parsed in a bubblewrap sandbox:** no network, no user files, 30 seconds, 1 GB of memory. Without a working sandbox the app does not start. | A parser that reads untrusted files is the most likely way in. The slowest 20 MB capture we could build took 17 seconds and 160 MB. | One Docker container per upload (slow to start, and the app would need control over Docker, which is close to root) | Decided |
 | D-037 | 30 Dec 2026 | **Two captures are in the repo:** `data/samples/weak.pcap` and `data/samples/strong.pcap`, for the sample buttons. A narrow exception to the rule that captures are never committed. `.gitignore` allows exactly these two, and a test checks it. | They are safe to publish. Both contain only 112 packets of our own lab: pings between two private addresses (172.30.0.10 and 172.30.0.20). No key files are included. The PSK in this repo is public, but it cannot decrypt a capture: in IKEv2 it only proves who is there, and the session keys come from the Diffie-Hellman exchange, whose secrets are not in the capture. The weak sample uses the old 768-bit group 1, which a strong attacker could break. They would find only pings. | Create the samples during deployment (needs the lab), or store them outside the repo | Decided |
 | D-038 | 30 Dec 2026 | **All libraries are pinned** to an exact version and checksum, including the ones our libraries need. A weekly GitHub job checks them for known holes. | The same versions everywhere, and a changed package is refused. Pinning alone would keep old holes, hence the check. | Pin only direct libraries | Decided |
+| D-039 | 30 Dec 2026 | **Interim hosting: a Cloudflare quick tunnel from the local VM.** The app is online only while the VM and `web/start-public.sh` run, at a new random address each time. An always-on public deployment is planned future work. Fly.io is the leading candidate, pending a payment card. | It needs no account, no domain and no money, and bubblewrap already works here. The price: the app runs on the same VM as our own files (as a separate user without rights, `ipsec-web`), Cloudflare can read the traffic, and there is no uptime guarantee. See `THREAT_MODEL.md`. | Fly.io now (needs a card for more than a short test), Google Cloud Run, Oracle Always Free, a rented server | Decided (interim) |
+| D-040 | 31 Dec 2026 | **One small script on the start page,** `web/upload.js`. It shows "Uploading..." and a clear message if an upload fails. All other pages, above all the reports, still run no scripts. Changes D-034. | Without it, a stuck upload looked like nothing happened. Plain HTML cannot show this. The forms still work without JavaScript. | Keep no JavaScript, and leave stuck uploads unexplained | Decided |
+| D-041 | 31 Dec 2026 | **Local only for now.** The app runs at `http://127.0.0.1:8100`, and only this computer can reach it. The public tunnel (D-039) stays available, but is optional and not used by default. | The tunnel is built and passed its security checks: the 8 checks at its start, and tests through a public address (size limit, rate limit, faked addresses, requests from other sites). **Not verified yet:** (1) the fix for uploads that got stuck in the tunnel (`--protocol http2`), (2) the phone test, including that two visitors get separate rate limits. | Use the tunnel by default before these two are tested | Decided (for now) |
 
 ### Evidence for D-026: PFS and rekey message sizes
 
@@ -141,7 +144,7 @@ Choices worth remembering:
 | Project name and public URL | Week 5 | |
 | Licence for the dataset | Before publishing the dataset | Code is MIT (D-023). Check dataset licence rules. |
 | PDF library | Week 5 | Tested in the week 1 checklist. |
-| Hosting for the MVP | Week 4 | Compare current free-tier limits. |
+| Always-on hosting | Before a permanent public launch | Local only for now (D-041). Fly.io is the leading candidate (D-039). |
 | IKEv1 in v1.0? | After IKEv2 is solid | Depends on the week 1 check. |
 | Which extra in week 10: leakage simulator or post-quantum check | Week 9 | Default: leakage simulator. |
 | Live Lab public or demo-only | Week 9 | Default: demo-only. |

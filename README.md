@@ -63,22 +63,81 @@ tests/
   `.venv/bin/python -m analyzer.report capture.pcap --output my-report`, and open the files in a
   browser. Samples are in [docs/samples/](docs/samples/).
 
-  **Web app:** the same reports in the browser, on your own computer. It needs bubblewrap
-  (`sudo apt install bubblewrap`) to parse uploads in a sandbox.
-
-  ```sh
-  .venv/bin/python -m web.app
-  ```
-
-  Then open <http://127.0.0.1:8000>. The two sample buttons use lab captures in `data/samples/`, the
-  only captures in this repo (D-037). Security: [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
-
-  On a server, the app needs a proxy in front of it that provides HTTPS, and three options:
-  `--allowed-host` (its public name), `--trusted-proxy` (the address of the proxy) and, if the proxy
-  is on another machine, `--host`. `python -m web.app --help` explains them.
+  To use all this in the browser, see [Run the web app](#run-the-web-app).
 
   To compare the parser with labelled lab captures, run
   `.venv/bin/python -m analyzer.validate <dataset folder>`.
+
+## Run the web app
+
+The app runs on your own computer, and only this computer can reach it. You need Linux, Python 3.14 and
+bubblewrap, which parses uploads in a sandbox. Set it up once, from the repo folder:
+
+```sh
+sudo apt install bubblewrap
+python3 -m venv .venv
+.venv/bin/pip install --require-hashes -r requirements.txt
+```
+
+Start it:
+
+```sh
+.venv/bin/python -m web.app
+```
+
+Then open <http://127.0.0.1:8100>. Upload a capture, or press one of the two sample buttons. Press
+Ctrl+C in the terminal to stop the app. If another program already uses the port, add for example
+`--port 8200`.
+
+The samples are lab captures in `data/samples/`, the only captures in this repo (D-037). Security:
+[docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+
+## Optional: put it online for a while
+
+You do not need this to use the app. It is for showing the app to someone elsewhere for a short time.
+
+**Not fully tested yet (D-041):** uploads through the tunnel often got stuck. A fix is built in, but it
+has not been tried through a real tunnel, and the test on a phone is still open.
+
+`web/start-public.sh` starts the app and a Cloudflare quick tunnel,
+and prints a public address. You need no account and no domain. It needs `cloudflared`
+([installation](https://pkg.cloudflare.com/)).
+
+Online, the app and the tunnel run as a separate Linux user, `ipsec-web`. This user cannot open your
+home folder, use Docker or gain rights, and gets at most 2 GB of memory. It runs a read-only copy of
+the app in `/opt/ipsec-web`. Set this up once, from the repo folder:
+
+```sh
+sudo useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin ipsec-web
+chmod o-rwx ~
+sudo mkdir -m 755 /opt/ipsec-web
+sudo python3 -m venv /opt/ipsec-web/.venv
+sudo /opt/ipsec-web/.venv/bin/pip install --only-binary :all: --require-hashes -r requirements.txt
+sudo cp requirements.txt /opt/ipsec-web/
+```
+
+Repeat the last two commands when the libraries change. The script tells you when.
+
+```sh
+web/start-public.sh --check   # only check the protections, without going online
+web/start-public.sh           # go online
+```
+
+The script asks for your password, because it needs `sudo` to switch to the other user. It copies the
+current app to `/opt/ipsec-web` each time, and does not go online if a check fails.
+
+Wait until the script says "Ready". Cloudflare often needs several minutes to publish a new address
+([known problem](https://github.com/cloudflare/cloudflared/issues/1835), December 2026), so start it
+well before a demo.
+
+Anyone who has the address can use the app, so share it only with people you want to let in. The
+address is random and changes at each start. It works only while this computer and the script run.
+**Press Ctrl+C as soon as you are done:** the app runs on your own computer, and an open tunnel is
+an open door. If the terminal is gone, `sudo systemctl stop ipsec-web` stops it too. More: [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+
+On a server, the app needs a proxy in front of it that provides HTTPS, and three options:
+`--allowed-host` (its public name), `--trusted-proxy` (the address of the proxy) and, if the proxy
+is on another machine, `--host`. `python -m web.app --help` explains them.
 
 ## Updating the libraries
 

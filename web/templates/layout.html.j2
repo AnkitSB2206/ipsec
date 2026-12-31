@@ -25,6 +25,11 @@
   button.second { background: #fff; color: var(--action); }
   button:hover { filter: brightness(0.93); }
   :focus-visible { outline: 3px solid #7fb2cc; outline-offset: 2px; }
+  button:disabled { opacity: 0.55; cursor: default; }
+  .progress { position: sticky; bottom: 12px; margin: 18px 0; padding: 14px 18px; border-radius: 8px;
+              background: #e6f0f5; border: 1px solid #7fb2cc; font-weight: 600; }
+  .progress.error { background: #fdeceb; border-color: #d98880; }
+  .progress[hidden] { display: none; }
   .row { display: flex; flex-wrap: wrap; gap: 10px; }
 </style>
 </head>
